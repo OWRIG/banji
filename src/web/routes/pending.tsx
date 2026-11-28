@@ -4,7 +4,7 @@ import { z } from "zod"
 import { type Mark, marks } from "@/modules/checks/shared"
 import { fmt } from "@/shared/format"
 import { ActionMenu } from "@/web/components/action-menu"
-import { ClassTabs, Empty, PageHeader, QueryState } from "@/web/components/common"
+import { ClassTabs, Empty, PageHeader, QueryState, SectionCard } from "@/web/components/common"
 import { Badge } from "@/web/components/ui/badge"
 import { Button } from "@/web/components/ui/button"
 import { Checkbox } from "@/web/components/ui/checkbox"
@@ -113,80 +113,76 @@ function PendingPage() {
             groups.set(p.student.id, g)
           }
           return (
-            <div className="space-y-2">
-              <p className="text-xs text-muted-foreground tabular-nums">
-                共 {groups.size} 人、{items.length} 条
-              </p>
-              {[...groups.entries()].map(([sid, g]) => (
-                <div
-                  key={sid}
-                  className="flex flex-col gap-2.5 rounded-md border bg-card px-3 py-2.5 sm:flex-row sm:items-center"
-                >
-                  <div className="flex items-center justify-between gap-2 sm:block sm:w-28 sm:shrink-0">
-                    <div className="min-w-0">
-                      <Link
-                        to="/students/$id"
-                        params={{ id: String(sid) }}
-                        className="text-sm font-medium text-brand underline-offset-2 hover:underline"
-                      >
-                        {g.name}
-                      </Link>
-                      <div className="text-xs text-muted-foreground tabular-nums">
-                        {search.class ? g.studentNo : `${g.className} · ${g.studentNo}`}
+            <SectionCard title="待过关名单" description={`共 ${groups.size} 人、${items.length} 条`}>
+              <div className="divide-y">
+                {[...groups.entries()].map(([sid, g]) => (
+                  <div key={sid} className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center">
+                    <div className="flex items-center justify-between gap-2 sm:block sm:w-28 sm:shrink-0">
+                      <div className="min-w-0">
+                        <Link
+                          to="/students/$id"
+                          params={{ id: String(sid) }}
+                          className="text-sm font-medium underline-offset-4 hover:underline"
+                        >
+                          {g.name}
+                        </Link>
+                        <div className="text-xs text-muted-foreground tabular-nums">
+                          {search.class ? g.studentNo : `${g.className} · ${g.studentNo}`}
+                        </div>
                       </div>
+                      <Button
+                        size="xs"
+                        variant="outline"
+                        className="no-print min-h-10 shrink-0 sm:hidden"
+                        disabled={clear.isPending}
+                        onClick={() => clearIds(g.items.map((p) => p.resultId))}
+                      >
+                        全部已过关
+                      </Button>
+                    </div>
+                    <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
+                      {g.items.map((p) => (
+                        <div
+                          key={p.resultId}
+                          className="flex max-w-full items-center gap-1.5 rounded border bg-background px-2 py-1 text-sm"
+                        >
+                          <Checkbox
+                            aria-label={`选择 ${g.name} ${p.check.title}`}
+                            className="no-print"
+                            checked={selected.has(p.resultId)}
+                            onCheckedChange={() => toggle(p.resultId)}
+                          />
+                          <Link
+                            to="/checks/$id"
+                            params={{ id: String(p.check.id) }}
+                            className="min-w-0 truncate underline-offset-4 hover:underline"
+                          >
+                            {p.check.title}
+                          </Link>
+                          <Badge variant="warning" className="shrink-0 tabular-nums">
+                            {p.score != null ? fmt(p.score) : marks[p.mark as Mark]}
+                          </Badge>
+                          {p.check.date && (
+                            <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                              {p.check.date.slice(5)}
+                            </span>
+                          )}
+                        </div>
+                      ))}
                     </div>
                     <Button
                       size="xs"
                       variant="outline"
-                      className="no-print h-8 shrink-0 px-2.5 sm:hidden"
+                      className="no-print hidden shrink-0 sm:inline-flex"
                       disabled={clear.isPending}
                       onClick={() => clearIds(g.items.map((p) => p.resultId))}
                     >
                       全部已过关
                     </Button>
                   </div>
-                  <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
-                    {g.items.map((p) => (
-                      <div
-                        key={p.resultId}
-                        className="flex max-w-full items-center gap-1.5 rounded border bg-background px-2 py-1 text-sm"
-                      >
-                        <Checkbox
-                          aria-label={`选择 ${g.name} ${p.check.title}`}
-                          className="no-print"
-                          checked={selected.has(p.resultId)}
-                          onCheckedChange={() => toggle(p.resultId)}
-                        />
-                        <Link
-                          to="/checks/$id"
-                          params={{ id: String(p.check.id) }}
-                          className="min-w-0 truncate text-brand underline-offset-2 hover:underline"
-                        >
-                          {p.check.title}
-                        </Link>
-                        <Badge variant="destructive" className="shrink-0 tabular-nums">
-                          {p.score != null ? fmt(p.score) : marks[p.mark as Mark]}
-                        </Badge>
-                        {p.check.date && (
-                          <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                            {p.check.date.slice(5)}
-                          </span>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                  <Button
-                    size="xs"
-                    variant="outline"
-                    className="no-print hidden shrink-0 sm:inline-flex"
-                    disabled={clear.isPending}
-                    onClick={() => clearIds(g.items.map((p) => p.resultId))}
-                  >
-                    全部已过关
-                  </Button>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            </SectionCard>
           )
         }}
       </QueryState>

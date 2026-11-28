@@ -1,11 +1,13 @@
 import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
-import { useState } from "react"
+import { useRef, useState } from "react"
 import type { ProfileSections } from "@/server/registry"
 import { fmt, pct } from "@/shared/format"
-import { Empty, Stat } from "@/web/components/common"
+import { ActionMenu } from "@/web/components/action-menu"
+import { Empty, SectionCard, Stat } from "@/web/components/common"
 import { Badge } from "@/web/components/ui/badge"
 import { Button } from "@/web/components/ui/button"
+import { Card, CardContent } from "@/web/components/ui/card"
 import {
   Dialog,
   DialogClose,
@@ -14,7 +16,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from "@/web/components/ui/dialog"
 import { Input } from "@/web/components/ui/input"
 import { Label } from "@/web/components/ui/label"
@@ -59,18 +60,24 @@ export const checksWeb: WebModule = {
                 byStudent.set(p.student.id, e)
               }
               return (
-                <section key={c.code} className="rounded-md border bg-card p-3.5">
-                  <div className="mb-2 flex items-center gap-2">
-                    <h2 className="font-semibold">{c.name} 待过关</h2>
-                    <Badge variant={pending.length ? "destructive" : "secondary"}>{pending.length}</Badge>
-                    <Link
-                      to="/pending"
-                      search={{ class: c.code }}
-                      className="no-print ml-auto text-sm font-medium text-brand hover:underline"
-                    >
-                      去处理 →
-                    </Link>
-                  </div>
+                <SectionCard
+                  key={c.code}
+                  title={
+                    <>
+                      {c.name} 待过关{" "}
+                      <Badge variant={pending.length ? "warning" : "secondary"} className="align-middle tabular-nums">
+                        {pending.length}
+                      </Badge>
+                    </>
+                  }
+                  actions={
+                    <Button asChild variant="ghost">
+                      <Link to="/pending" search={{ class: c.code }}>
+                        去处理 →
+                      </Link>
+                    </Button>
+                  }
+                >
                   {byStudent.size === 0 ? (
                     <p className="text-sm text-muted-foreground">✓ 没有待过关学生</p>
                   ) : (
@@ -80,7 +87,7 @@ export const checksWeb: WebModule = {
                           <Link
                             to="/students/$id"
                             params={{ id: String(id) }}
-                            className="w-16 shrink-0 font-medium text-brand underline-offset-2 hover:underline"
+                            className="w-16 shrink-0 font-medium underline-offset-4 hover:underline"
                           >
                             {s.name}
                           </Link>
@@ -93,21 +100,22 @@ export const checksWeb: WebModule = {
                       ))}
                     </ul>
                   )}
-                </section>
+                </SectionCard>
               )
             })}
           </div>
         )}
 
-        <section className="rounded-md border bg-card p-3.5">
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <h2 className="font-semibold">今天的检查</h2>
-            {brief.classes.length > 0 && (
-              <Link to="/checks" className="no-print text-xs font-medium text-brand hover:underline">
-                全部检查 →
-              </Link>
-            )}
-          </div>
+        <SectionCard
+          title="今天的检查"
+          actions={
+            brief.classes.length > 0 && (
+              <Button asChild variant="ghost">
+                <Link to="/checks">全部检查 →</Link>
+              </Button>
+            )
+          }
+        >
           {data.todayChecks.length === 0 ? (
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
               <span>今天还没有登记检查。</span>
@@ -132,23 +140,29 @@ export const checksWeb: WebModule = {
                   <Link
                     to="/checks/$id"
                     params={{ id: String(c.id) }}
-                    className="font-medium text-brand underline-offset-2 hover:underline"
+                    className="font-medium underline-offset-4 hover:underline"
                   >
                     {c.title}
                   </Link>
                   <span className="text-xs text-muted-foreground tabular-nums">
                     {checkKinds[c.kind as CheckKind]} · 已录 {c.stats.entered} 人
-                    {c.requirePass
-                      ? ` · 达标率 ${pct(c.stats.passRate)} · 未达标 ${c.stats.failed}`
-                      : c.stats.avg != null
-                        ? ` · 平均分 ${fmt(c.stats.avg)}`
-                        : ""}
+                    {c.requirePass ? (
+                      <>
+                        {" "}
+                        · 达标率 {pct(c.stats.passRate)} · 未达标{" "}
+                        <span className={c.stats.failed > 0 ? "text-warning" : undefined}>{c.stats.failed}</span>
+                      </>
+                    ) : c.stats.avg != null ? (
+                      ` · 平均分 ${fmt(c.stats.avg)}`
+                    ) : (
+                      ""
+                    )}
                   </span>
                 </li>
               ))}
             </ul>
           )}
-        </section>
+        </SectionCard>
       </>
     )
   },
@@ -161,13 +175,12 @@ export const checksWeb: WebModule = {
     return (
       <>
         <div className="flex flex-wrap gap-2">
-          <Stat label="检查达标率" value={pct(data.passRate)} tone="brand" />
-          <Stat label="待过关" value={data.pending.length} tone={data.pending.length > 0 ? "bad" : undefined} />
+          <Stat label="检查达标率" value={pct(data.passRate)} />
+          <Stat label="待过关" value={data.pending.length} warning={data.pending.length > 0} />
         </div>
 
         {data.pending.length > 0 && (
-          <section className="rounded-md border border-destructive/30 bg-card p-3.5">
-            <h2 className="mb-2 font-semibold">待过关</h2>
+          <SectionCard title="待过关">
             <ul className="divide-y text-sm">
               {data.pending.map((h) => (
                 <li
@@ -177,11 +190,11 @@ export const checksWeb: WebModule = {
                   <Link
                     to="/checks/$id"
                     params={{ id: String(h.checkId) }}
-                    className="font-medium text-brand underline-offset-2 hover:underline"
+                    className="font-medium underline-offset-4 hover:underline"
                   >
                     {h.title}
                   </Link>
-                  <span className="font-medium text-destructive tabular-nums">
+                  <span className="font-medium text-warning tabular-nums">
                     {h.score != null ? fmt(h.score) : marks[h.mark as Mark]}
                   </span>
                   {h.date && <span className="text-xs text-muted-foreground tabular-nums">{h.date}</span>}
@@ -197,11 +210,10 @@ export const checksWeb: WebModule = {
                 </li>
               ))}
             </ul>
-          </section>
+          </SectionCard>
         )}
 
-        <section>
-          <h2 className="mb-2 font-semibold">最近的检查</h2>
+        <SectionCard title="最近的检查">
           {data.recentChecks.length === 0 ? (
             <Empty
               action={
@@ -215,46 +227,34 @@ export const checksWeb: WebModule = {
           ) : (
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {(showAll ? data.history : data.recentChecks).map((h) => (
-                <div
-                  key={h.resultId}
-                  className={cn(
-                    "flex items-center gap-2.5 rounded-md border bg-card px-3 py-2 text-sm",
-                    h.status === "passed" && "border-success/35 bg-success/5",
-                    h.status === "failed" && !h.clearedAt && "border-destructive/35 bg-destructive/5",
-                    h.status === "failed" && h.clearedAt && "border-brand/35 bg-accent/50",
-                  )}
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline gap-1.5">
-                      <Link
-                        to="/checks/$id"
-                        params={{ id: String(h.checkId) }}
-                        className="truncate font-medium text-brand underline-offset-2 hover:underline"
-                        title={h.title}
-                      >
-                        {h.title}
-                      </Link>
-                      {h.date && (
-                        <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{h.date.slice(5)}</span>
-                      )}
-                    </div>
-                    <div className="mt-0.5 text-xs tabular-nums text-muted-foreground">
-                      <span
-                        className={cn(
-                          "font-medium",
-                          h.status === "passed" && "text-success",
-                          h.status === "failed" && !h.clearedAt && "text-destructive",
-                          h.status === "failed" && h.clearedAt && "text-brand",
+                <Card key={h.resultId} size="sm" className="py-2">
+                  <CardContent className="flex items-center gap-2.5">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-baseline gap-1.5">
+                        <Link
+                          to="/checks/$id"
+                          params={{ id: String(h.checkId) }}
+                          className="truncate font-medium underline-offset-4 hover:underline"
+                          title={h.title}
+                        >
+                          {h.title}
+                        </Link>
+                        {h.date && (
+                          <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{h.date.slice(5)}</span>
                         )}
-                      >
-                        {resultText(h)}
-                      </span>
-                      {h.status === "failed" && (h.clearedAt ? " · 已补过" : " · 待过关")}
-                      <span className="ml-1.5">{checkKinds[h.kind as CheckKind]}</span>
+                      </div>
+                      <div className="mt-0.5 text-xs tabular-nums text-muted-foreground">
+                        <span className={cn("font-medium", h.status === "failed" && h.clearedAt && "text-foreground")}>
+                          {resultText(h)}
+                        </span>
+                        {h.status === "failed" &&
+                          (h.clearedAt ? " · 已补过" : <span className="text-warning"> · 待过关</span>)}
+                        <span className="ml-1.5">{checkKinds[h.kind as CheckKind]}</span>
+                      </div>
                     </div>
-                  </div>
-                  <EditStudentResult student={profile.student.id} check={h} />
-                </div>
+                    <EditStudentResult student={profile.student.id} check={h} />
+                  </CardContent>
+                </Card>
               ))}
             </div>
           )}
@@ -263,7 +263,7 @@ export const checksWeb: WebModule = {
               {showAll ? "收起较早检查" : `显示全部 ${data.history.length} 场检查`}
             </Button>
           )}
-        </section>
+        </SectionCard>
       </>
     )
   },
@@ -277,6 +277,7 @@ function EditStudentResult({
   check: NonNullable<ProfileSections["checks"]>["recentChecks"][number]
 }) {
   const initialValue = check.score == null ? resultText(check) : String(check.score)
+  const menu = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const [value, setValue] = useState(initialValue)
   const record = useOpMutation("checks.record")
@@ -288,112 +289,122 @@ function EditStudentResult({
   }
 
   return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger asChild>
-        <Button size="xs" variant="ghost" className="no-print h-7 shrink-0 px-2 text-brand hover:text-brand md:h-6">
-          修改
-        </Button>
-      </DialogTrigger>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>修改「{check.title}」登记</DialogTitle>
-          <DialogDescription>清空后会退回本场的未登记扣分，以后本场也不会因未登记扣分。</DialogDescription>
-        </DialogHeader>
-        <form
-          className="space-y-4"
-          onSubmit={(event) => {
+    <>
+      <div className="no-print">
+        <ActionMenu
+          iconOnly
+          label={`${check.title}登记操作`}
+          triggerRef={menu}
+          items={[{ label: "修改登记", onSelect: () => handleOpenChange(true) }]}
+        />
+      </div>
+      <Dialog open={open} onOpenChange={handleOpenChange}>
+        <DialogContent
+          onCloseAutoFocus={(event) => {
             event.preventDefault()
-            record.mutate(
-              { check: check.checkId, results: [{ student, value: value.trim() }] },
-              { onSuccess: () => setOpen(false) },
-            )
+            menu.current?.focus()
           }}
         >
-          {check.mode === "score" ? (
-            <div className="space-y-2.5">
-              <Label className="grid gap-1.5">
-                分数或标记
-                <Input
-                  value={value}
-                  onChange={(e) => setValue(e.target.value)}
-                  placeholder={`填分数，或 ${allowed.map((mark) => marks[mark]).join(" / ")}`}
-                  inputMode="decimal"
-                  autoFocus
-                  onFocus={(e) => e.currentTarget.select()}
-                />
-              </Label>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-xs text-muted-foreground">快捷：</span>
-                {allowed.map((mark) => {
-                  const label = marks[mark]
-                  return (
-                    <Button
-                      key={mark}
-                      type="button"
-                      size="xs"
-                      variant={value.trim() === label ? "default" : "outline"}
-                      className="h-7 px-2.5 md:h-6"
-                      onClick={() => setValue(label)}
-                    >
-                      {label}
-                    </Button>
-                  )
-                })}
-                <Button
-                  type="button"
-                  size="xs"
-                  variant={value.trim() === "" ? "secondary" : "ghost"}
-                  className="h-7 px-2.5 text-muted-foreground md:h-6"
-                  onClick={() => setValue("")}
-                >
-                  清空登记
-                </Button>
+          <DialogHeader>
+            <DialogTitle>修改「{check.title}」登记</DialogTitle>
+            <DialogDescription>清空后会退回本场的未登记扣分，以后本场也不会因未登记扣分。</DialogDescription>
+          </DialogHeader>
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault()
+              record.mutate(
+                { check: check.checkId, results: [{ student, value: value.trim() }] },
+                { onSuccess: () => setOpen(false) },
+              )
+            }}
+          >
+            {check.mode === "score" ? (
+              <div className="space-y-2.5">
+                <Label className="grid gap-1.5">
+                  分数或标记
+                  <Input
+                    value={value}
+                    onChange={(e) => setValue(e.target.value)}
+                    placeholder={`填分数，或 ${allowed.map((mark) => marks[mark]).join(" / ")}`}
+                    inputMode="decimal"
+                    autoFocus
+                    onFocus={(e) => e.currentTarget.select()}
+                  />
+                </Label>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-xs text-muted-foreground">快捷：</span>
+                  {allowed.map((mark) => {
+                    const label = marks[mark]
+                    return (
+                      <Button
+                        key={mark}
+                        type="button"
+                        size="xs"
+                        variant={value.trim() === label ? "secondary" : "outline"}
+                        className="h-7 px-2.5 md:h-6"
+                        onClick={() => setValue(label)}
+                      >
+                        {label}
+                      </Button>
+                    )
+                  })}
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant={value.trim() === "" ? "secondary" : "ghost"}
+                    className="h-7 px-2.5 text-muted-foreground md:h-6"
+                    onClick={() => setValue("")}
+                  >
+                    清空登记
+                  </Button>
+                </div>
               </div>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              <span className="block text-sm font-medium">选择标记</span>
-              <div className="flex flex-wrap gap-1.5">
-                {allowed.map((mark) => {
-                  const label = marks[mark]
-                  const active = value === label
-                  return (
-                    <Button
-                      key={mark}
-                      type="button"
-                      size="sm"
-                      variant={active ? "default" : "outline"}
-                      aria-pressed={active}
-                      onClick={() => setValue(label)}
-                    >
-                      {label}
-                    </Button>
-                  )
-                })}
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={value === "" ? "secondary" : "outline"}
-                  aria-pressed={value === ""}
-                  onClick={() => setValue("")}
-                >
-                  清空登记
-                </Button>
+            ) : (
+              <div className="space-y-2">
+                <span className="block text-sm font-medium">选择标记</span>
+                <div className="flex flex-wrap gap-1.5">
+                  {allowed.map((mark) => {
+                    const label = marks[mark]
+                    const active = value === label
+                    return (
+                      <Button
+                        key={mark}
+                        type="button"
+                        size="sm"
+                        variant={active ? "secondary" : "outline"}
+                        aria-pressed={active}
+                        onClick={() => setValue(label)}
+                      >
+                        {label}
+                      </Button>
+                    )
+                  })}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant={value === "" ? "secondary" : "outline"}
+                    aria-pressed={value === ""}
+                    onClick={() => setValue("")}
+                  >
+                    清空登记
+                  </Button>
+                </div>
               </div>
-            </div>
-          )}
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button type="button" variant="outline">
-                取消
+            )}
+            <DialogFooter>
+              <DialogClose asChild>
+                <Button type="button" variant="outline">
+                  取消
+                </Button>
+              </DialogClose>
+              <Button type="submit" disabled={record.isPending}>
+                保存登记
               </Button>
-            </DialogClose>
-            <Button type="submit" disabled={record.isPending}>
-              保存登记
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }

@@ -1,9 +1,18 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
 import { useState } from "react"
-import { ClassTabs, Delta, Empty, PageHeader, Picker, QueryState } from "@/web/components/common"
+import {
+  ClassTabs,
+  Delta,
+  Empty,
+  PageHeader,
+  Picker,
+  QueryState,
+  SectionCard,
+  StudentSearch,
+} from "@/web/components/common"
 import { Badge } from "@/web/components/ui/badge"
 import { Button } from "@/web/components/ui/button"
-import { Input } from "@/web/components/ui/input"
+
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/web/components/ui/table"
 import { useClasses, useCurrentClass } from "@/web/lib/class"
 import { useOp } from "@/web/lib/ops"
@@ -45,27 +54,9 @@ function StudentsPage() {
               还没有班级和学生，先导入名册就能查看学生档案。
             </Empty>
           ) : (
-            <>
-              <div className="no-print mb-2.5 flex flex-wrap items-center gap-2">
-                <div className="relative">
-                  <Input
-                    value={q}
-                    onChange={(e) => setQ(e.target.value)}
-                    placeholder="搜索姓名/学号"
-                    aria-label="搜索姓名或学号"
-                    className="h-9 w-48 pr-7 md:h-8"
-                  />
-                  {q && (
-                    <button
-                      type="button"
-                      aria-label="清空搜索"
-                      onClick={() => setQ("")}
-                      className="absolute inset-y-0 right-0 flex w-7 items-center justify-center text-xs text-muted-foreground hover:text-foreground"
-                    >
-                      ✕
-                    </button>
-                  )}
-                </div>
+            <SectionCard title={`${current.name}名册`}>
+              <div className="no-print mb-3 flex flex-wrap items-center gap-2">
+                <StudentSearch value={q} onChange={setQ} />
                 <Picker
                   label="小组"
                   value={groupId ? String(groupId) : ""}
@@ -138,7 +129,7 @@ function StudentsPage() {
                                   to="/students/$id"
                                   params={{ id: String(s.id) }}
                                   onClick={(e) => e.stopPropagation()}
-                                  className="text-brand underline-offset-2 hover:underline"
+                                  className="underline-offset-4 hover:underline"
                                 >
                                   {s.name}
                                 </Link>
@@ -160,7 +151,7 @@ function StudentsPage() {
                   )
                 }
               </QueryState>
-            </>
+            </SectionCard>
           )
         }
       </QueryState>
@@ -168,9 +159,9 @@ function StudentsPage() {
   )
 }
 
-/** 模块提供的统计数字：tone=bad 时大于 0 标红（例如待过关），没有 tone 时按正负着色（例如积分） */
+/** 模块提供的统计数字：待过关用提醒标签，积分按正负着色 */
 function FactValue({ n, tone }: { n: number; tone: "bad" | "good" | null }) {
-  if (tone === "bad") return n > 0 ? <Badge variant="destructive">{n}</Badge> : null
-  if (tone === "good") return n > 0 ? <span className="text-success">{n}</span> : null
+  if (tone === "bad") return n > 0 ? <Badge variant="warning">{n}</Badge> : null
+  if (tone === "good") return n > 0 ? <Badge variant="secondary">{n}</Badge> : null
   return <Delta n={n} />
 }

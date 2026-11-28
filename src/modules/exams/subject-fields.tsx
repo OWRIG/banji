@@ -1,6 +1,7 @@
 import type { Dispatch, SetStateAction } from "react"
 import { Button } from "@/web/components/ui/button"
 import { Checkbox } from "@/web/components/ui/checkbox"
+import { Field, FieldLabel } from "@/web/components/ui/field"
 import { Input } from "@/web/components/ui/input"
 import { Label } from "@/web/components/ui/label"
 
@@ -29,14 +30,25 @@ export function ExamSubjectFields({
     <div className="space-y-2">
       {subjects.map((s) => (
         <div key={s.uid} className="flex flex-wrap items-end gap-x-2 gap-y-1 text-sm">
-          <Label className="grid min-w-24 flex-1 gap-1.5">
-            科目
-            <Input value={s.name} onChange={(e) => update(s.uid, { name: e.target.value })} maxLength={20} />
-          </Label>
-          <Label className="grid w-20 gap-1.5">
-            满分
-            <Input type="number" step="any" value={s.full} onChange={(e) => update(s.uid, { full: e.target.value })} />
-          </Label>
+          <Field className="min-w-24 flex-1 gap-2">
+            <FieldLabel htmlFor={`subject-name-${s.uid}`}>科目</FieldLabel>
+            <Input
+              id={`subject-name-${s.uid}`}
+              value={s.name}
+              onChange={(e) => update(s.uid, { name: e.target.value })}
+              maxLength={20}
+            />
+          </Field>
+          <Field className="w-20 gap-2">
+            <FieldLabel htmlFor={`subject-full-${s.uid}`}>满分</FieldLabel>
+            <Input
+              id={`subject-full-${s.uid}`}
+              type="number"
+              step="any"
+              value={s.full}
+              onChange={(e) => update(s.uid, { full: e.target.value })}
+            />
+          </Field>
           <Label className="mb-1.5 font-normal whitespace-nowrap">
             <Checkbox checked={s.inTotal} onCheckedChange={(on) => update(s.uid, { inTotal: on === true })} />
             计入总分

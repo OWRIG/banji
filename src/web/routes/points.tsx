@@ -1,12 +1,25 @@
 import { createFileRoute, Link } from "@tanstack/react-router"
-import { cn } from "cn"
 import { useMemo, useState } from "react"
 import { RuleManager } from "@/modules/points/rule-manager"
 import { manualReason, PointEntryActions } from "@/modules/points/web"
-import { ClassTabs, Delta, Empty, PageHeader, QueryState } from "@/web/components/common"
+import { ActionMenu } from "@/web/components/action-menu"
+import {
+  ChoiceGroup,
+  ClassTabs,
+  Delta,
+  Empty,
+  PageHeader,
+  PointDirection,
+  QueryState,
+  SectionCard,
+  StudentSearch,
+} from "@/web/components/common"
+import { Badge } from "@/web/components/ui/badge"
 import { Button } from "@/web/components/ui/button"
+import { Field, FieldLabel } from "@/web/components/ui/field"
 import { Input } from "@/web/components/ui/input"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/web/components/ui/table"
+import { Toggle } from "@/web/components/ui/toggle"
 import { useClasses, useCurrentClass } from "@/web/lib/class"
 import { downloadCsv } from "@/web/lib/csv"
 import { useOp, useOpMutation } from "@/web/lib/ops"
@@ -141,75 +154,26 @@ function PointsPanel({ code, className }: { code: string; className: string }) {
 
   return (
     <div>
-      <section
-        className={cn(
-          "mb-6 rounded-md border border-t-2 bg-card p-3.5 sm:p-4",
-          isDeduct ? "border-t-destructive" : "border-t-success",
-        )}
-      >
-        <div className="no-print mb-3 flex flex-wrap items-center justify-between gap-2">
-          <fieldset className="inline-flex rounded-md border bg-muted/40 p-0.5">
-            <legend className="sr-only">记分方式</legend>
-            <button
-              type="button"
-              aria-pressed={isDeduct}
-              onClick={() => switchDirection(-1)}
-              className={cn(
-                "inline-flex min-h-9 items-center rounded px-4 text-sm font-medium transition-colors md:min-h-8 md:px-3.5",
-                isDeduct ? "bg-destructive text-white" : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              扣分
-            </button>
-            <button
-              type="button"
-              aria-pressed={!isDeduct}
-              onClick={() => switchDirection(1)}
-              className={cn(
-                "inline-flex min-h-9 items-center rounded px-4 text-sm font-medium transition-colors md:min-h-8 md:px-3.5",
-                !isDeduct ? "bg-success text-white" : "text-muted-foreground hover:text-foreground",
-              )}
-            >
-              加分
-            </button>
-          </fieldset>
-          <RuleManager defaultDirection={direction} />
+      <SectionCard title="记分" actions={<RuleManager defaultDirection={direction} />}>
+        <div className="no-print mb-4">
+          <PointDirection value={direction} onChange={switchDirection} />
         </div>
 
         <div className="no-print mb-3 flex flex-wrap items-center gap-1.5">
-          <div className="relative">
-            <Input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="搜索姓名/学号"
-              aria-label="搜索姓名或学号"
-              className="h-9 w-40 pr-7 md:h-8"
-            />
-            {q && (
-              <button
-                type="button"
-                aria-label="清空搜索"
-                onClick={() => setQ("")}
-                className="absolute inset-y-0 right-0 flex w-7 items-center justify-center text-xs text-muted-foreground hover:text-foreground"
-              >
-                ✕
-              </button>
-            )}
-          </div>
+          <StudentSearch value={q} onChange={setQ} />
           {(groups.data ?? []).map((g) => {
             const memberIds = g.members.map((m) => m.id)
             const allSelected = memberIds.length > 0 && memberIds.every((id) => selected.has(id))
             return (
-              <Button
+              <Toggle
                 key={g.id}
-                size="xs"
-                variant={allSelected ? "secondary" : "outline"}
-                aria-pressed={allSelected}
-                className={cn("h-8 px-2.5 md:h-6 md:px-2", allSelected && "border-brand/40 text-brand")}
-                onClick={() => toggle(memberIds)}
+                variant="outline"
+                pressed={allSelected}
+                className="max-md:min-h-10"
+                onPressedChange={() => toggle(memberIds)}
               >
                 {g.name}组
-              </Button>
+              </Toggle>
             )
           })}
           <Button
@@ -236,18 +200,9 @@ function PointsPanel({ code, className }: { code: string; className: string }) {
               清空选择
             </Button>
           )}
-          <span
-            className={cn(
-              "ml-auto text-xs tabular-nums",
-              selected.size > 0
-                ? isDeduct
-                  ? "font-medium text-destructive"
-                  : "font-medium text-success"
-                : "text-muted-foreground",
-            )}
-          >
+          <Badge variant="secondary" className="ml-auto tabular-nums">
             已选 {selected.size} 人
-          </span>
+          </Badge>
         </div>
 
         <QueryState query={students}>
@@ -279,36 +234,26 @@ function PointsPanel({ code, className }: { code: string; className: string }) {
                 {visible.map((s) => {
                   const isSelected = selected.has(s.id)
                   return (
-                    <button
-                      type="button"
+                    <Toggle
+                      variant="outline"
                       key={s.id}
-                      aria-pressed={isSelected}
-                      onClick={() => toggle([s.id])}
-                      className={cn(
-                        "relative min-h-11 rounded-md border px-2.5 py-1.5 text-left text-sm transition-colors sm:min-h-0",
-                        isSelected
-                          ? isDeduct
-                            ? "border-destructive bg-destructive/10 font-medium"
-                            : "border-success bg-success/10 font-medium"
-                          : "bg-background hover:bg-muted",
-                      )}
+                      pressed={isSelected}
+                      onPressedChange={() => toggle([s.id])}
+                      className="h-auto min-h-12 min-w-0 flex-col items-start gap-0 px-2.5 py-1.5 text-left data-on:bg-accent data-on:ring-1 data-on:ring-inset data-on:ring-foreground/40"
                     >
-                      <div className="flex items-center justify-between gap-1">
+                      <span className="flex w-full items-center justify-between gap-1">
                         <span className="truncate">{s.name}</span>
                         {isSelected && (
-                          <span
-                            className={cn("shrink-0 text-xs", isDeduct ? "text-destructive" : "text-success")}
-                            aria-hidden
-                          >
+                          <span className="shrink-0 text-xs" aria-hidden>
                             ✓
                           </span>
                         )}
-                      </div>
-                      <div className="text-xs text-muted-foreground tabular-nums">
+                      </span>
+                      <span className="text-xs text-muted-foreground tabular-nums">
                         {s.groupName ? `${s.groupName}组 · ` : ""}
                         <Delta n={s.facts.积分 ?? 0} />
-                      </div>
-                    </button>
+                      </span>
+                    </Toggle>
                   )
                 })}
               </div>
@@ -319,48 +264,18 @@ function PointsPanel({ code, className }: { code: string; className: string }) {
         <form onSubmit={submit} className="no-print mt-4 space-y-3 border-t pt-3.5">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="mr-1 text-xs text-muted-foreground">分值</span>
-            {[1, 2, 3].map((n) => {
-              const active = !custom && parsedAmount === n
-              return (
-                <Button
-                  key={n}
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  aria-pressed={active}
-                  className={cn(
-                    "h-9 min-w-11 tabular-nums sm:h-8",
-                    active &&
-                      (isDeduct
-                        ? "border-destructive bg-destructive/10 font-semibold text-destructive hover:bg-destructive/15 hover:text-destructive"
-                        : "border-success bg-success/10 font-semibold text-success hover:bg-success/15 hover:text-success"),
-                  )}
-                  onClick={() => {
-                    setAmount(String(n))
-                    setCustom(false)
-                  }}
-                >
-                  {isDeduct ? "−" : "+"}
-                  {n}
-                </Button>
-              )
-            })}
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              aria-pressed={custom}
-              className={cn(
-                "h-9 sm:h-8",
-                custom &&
-                  (isDeduct
-                    ? "border-destructive bg-destructive/10 font-semibold text-destructive"
-                    : "border-success bg-success/10 font-semibold text-success"),
-              )}
-              onClick={() => setCustom(true)}
-            >
-              自定义
-            </Button>
+            <ChoiceGroup
+              label="分值"
+              value={custom ? "custom" : amount}
+              options={[
+                ...[1, 2, 3].map((n) => ({ value: String(n), label: <Delta n={direction * n} /> })),
+                { value: "custom", label: "自定义" },
+              ]}
+              onChange={(next) => {
+                setCustom(next === "custom")
+                if (next !== "custom") setAmount(next)
+              }}
+            />
             {custom && (
               <Input
                 aria-label="自定义分值"
@@ -384,20 +299,12 @@ function PointsPanel({ code, className }: { code: string; className: string }) {
                   {reasons.map((r) => {
                     const active = ruleId === r.id
                     return (
-                      <Button
-                        type="button"
+                      <Toggle
                         key={r.id}
-                        size="sm"
                         variant="outline"
-                        aria-pressed={active}
-                        className={cn(
-                          "h-9 sm:h-8",
-                          active &&
-                            (isDeduct
-                              ? "border-destructive bg-destructive/10 text-destructive hover:bg-destructive/15 hover:text-destructive"
-                              : "border-success bg-success/10 text-success hover:bg-success/15 hover:text-success"),
-                        )}
-                        onClick={() => {
+                        pressed={active}
+                        className="h-auto min-h-8 max-w-full whitespace-normal max-md:min-h-10"
+                        onPressedChange={() => {
                           const value = Math.abs(r.delta)
                           setRuleId(r.id)
                           setReason(r.name)
@@ -406,10 +313,8 @@ function PointsPanel({ code, className }: { code: string; className: string }) {
                         }}
                       >
                         <span>{r.name}</span>
-                        <span className={cn("tabular-nums", isDeduct ? "text-destructive" : "text-success")}>
-                          {r.delta > 0 ? `+${r.delta}` : r.delta}
-                        </span>
-                      </Button>
+                        <Delta n={r.delta} className="shrink-0" />
+                      </Toggle>
                     )
                   })}
                 </div>
@@ -421,72 +326,59 @@ function PointsPanel({ code, className }: { code: string; className: string }) {
             }}
           </QueryState>
 
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <Input
-              value={reason}
-              onChange={(e) => {
-                setReason(e.target.value)
-                setRuleId(undefined)
-              }}
-              aria-label={`${action}原因`}
-              placeholder={`填写${action}原因（必填），或点上方常用原因`}
-              maxLength={200}
-              className="h-9 min-w-40 flex-1 sm:h-8 sm:max-w-96"
-              required
-            />
-            <Button
-              size="sm"
-              type="submit"
-              variant={isDeduct ? "destructive" : "default"}
-              className={cn(
-                "h-9 w-full sm:h-8 sm:w-auto",
-                !isDeduct && "bg-success text-white hover:bg-success/90 focus-visible:ring-success/30",
-              )}
-              disabled={!canSubmit}
-            >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+            <Field className="min-w-0 flex-1 gap-2 sm:max-w-96">
+              <FieldLabel htmlFor="point-reason">{action}原因</FieldLabel>
+              <Input
+                value={reason}
+                onChange={(e) => {
+                  setReason(e.target.value)
+                  setRuleId(undefined)
+                }}
+                id="point-reason"
+                placeholder={`填写${action}原因（必填），或点上方常用原因`}
+                maxLength={200}
+                className="max-md:h-10"
+                required
+              />
+            </Field>
+            <Button type="submit" className="max-md:min-h-10" disabled={!canSubmit}>
               {isDeduct ? "扣" : "加"} {validAmount ? amount : "—"} 分{selected.size ? `（${selected.size} 人）` : ""}
             </Button>
             {missingHint && <span className="text-xs text-muted-foreground">{missingHint}</span>}
           </div>
         </form>
-      </section>
+      </SectionCard>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <section className="min-w-0">
-          <div className="mb-2 flex flex-wrap items-center gap-2">
-            <h2 className="font-semibold">积分榜</h2>
-            <div className="no-print ml-auto inline-flex rounded-md border bg-card p-0.5 text-xs">
-              {(Object.keys(periods) as Period[]).map((p) => (
-                <button
-                  key={p}
-                  type="button"
-                  onClick={() => setPeriod(p)}
-                  className={cn(
-                    "rounded px-2.5 py-1 text-muted-foreground md:px-2 md:py-0.5",
-                    period === p && "bg-muted font-medium text-foreground",
-                  )}
-                >
-                  {periods[p]}
-                </button>
-              ))}
-            </div>
-            <Button
-              size="xs"
-              variant="ghost"
-              className="no-print"
-              disabled={!board.data?.rows.length}
-              onClick={() =>
-                board.data &&
-                downloadCsv(`积分-${className}-${periods[period]}`, [
-                  ["学号", "姓名", "小组", "加分", "扣分", "净分"],
-                  ...board.data.rows.map((r) => [r.studentNo, r.name, r.groupName, r.bonus, r.minus, r.net]),
-                ])
-              }
-            >
-              导出 CSV
-            </Button>
-          </div>
-          <p className="mb-2 text-xs text-muted-foreground">仅供老师参考，不建议公开排名。</p>
+      <div className="mt-6 grid gap-6 xl:grid-cols-2">
+        <SectionCard
+          title="积分榜"
+          description="仅供老师参考，不建议公开排名。"
+          actions={
+            <ActionMenu
+              items={[
+                {
+                  label: "导出 CSV",
+                  disabled: !board.data?.rows.length,
+                  onSelect: () => {
+                    if (board.data)
+                      downloadCsv(`积分-${className}-${periods[period]}`, [
+                        ["学号", "姓名", "小组", "加分", "扣分", "净分"],
+                        ...board.data.rows.map((r) => [r.studentNo, r.name, r.groupName, r.bonus, r.minus, r.net]),
+                      ])
+                  },
+                },
+              ]}
+            />
+          }
+        >
+          <ChoiceGroup
+            className="no-print mb-3"
+            label="积分时段"
+            value={period}
+            options={(Object.keys(periods) as Period[]).map((p) => ({ value: p, label: periods[p] }))}
+            onChange={setPeriod}
+          />
           <QueryState query={board}>
             {(b) =>
               b.rows.length === 0 ? (
@@ -540,7 +432,7 @@ function PointsPanel({ code, className }: { code: string; className: string }) {
                               <Link
                                 to="/students/$id"
                                 params={{ id: String(r.studentId) }}
-                                className="text-brand underline-offset-2 hover:underline"
+                                className="underline-offset-4 hover:underline"
                               >
                                 {r.name}
                               </Link>
@@ -566,10 +458,9 @@ function PointsPanel({ code, className }: { code: string; className: string }) {
               )
             }
           </QueryState>
-        </section>
+        </SectionCard>
 
-        <section className="min-w-0">
-          <h2 className="mb-2 font-semibold">最近明细</h2>
+        <SectionCard title="最近明细">
           <QueryState query={log}>
             {(rows) =>
               rows.length === 0 ? (
@@ -583,7 +474,7 @@ function PointsPanel({ code, className }: { code: string; className: string }) {
                         <TableHead className="w-20">姓名</TableHead>
                         <TableHead className="w-14 text-right">分值</TableHead>
                         <TableHead>原因</TableHead>
-                        <TableHead className="no-print w-24 text-right">操作</TableHead>
+                        <TableHead className="no-print w-12 text-right">操作</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -596,7 +487,7 @@ function PointsPanel({ code, className }: { code: string; className: string }) {
                             <Link
                               to="/students/$id"
                               params={{ id: String(e.studentId) }}
-                              className="text-brand underline-offset-2 hover:underline"
+                              className="underline-offset-4 hover:underline"
                             >
                               {e.studentName}
                             </Link>
@@ -608,9 +499,9 @@ function PointsPanel({ code, className }: { code: string; className: string }) {
                             {e.auto ? (
                               <>
                                 <span>{e.ruleName}</span>
-                                <span className="ml-1.5 inline-block whitespace-nowrap rounded bg-muted px-1 py-0.5 text-[11px] text-muted-foreground">
+                                <Badge variant="secondary" className="ml-1.5">
                                   自动
-                                </span>
+                                </Badge>
                               </>
                             ) : (
                               manualReason(e)
@@ -627,7 +518,7 @@ function PointsPanel({ code, className }: { code: string; className: string }) {
               )
             }
           </QueryState>
-        </section>
+        </SectionCard>
       </div>
     </div>
   )

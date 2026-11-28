@@ -17,10 +17,11 @@ import { draftOf, ExamSubjectFields } from "@/modules/exams/subject-fields"
 import type { OpData } from "@/server/registry"
 import { fmt, pct } from "@/shared/format"
 import { ActionMenu } from "@/web/components/action-menu"
-import { Empty, PageHeader, Picker, QueryState } from "@/web/components/common"
+import { Empty, PageHeader, Picker, QueryState, SectionCard } from "@/web/components/common"
 import { useDangerOp } from "@/web/components/danger"
 import { EntrySaveStatus } from "@/web/components/entry-save-status"
 import { Button } from "@/web/components/ui/button"
+import { Card } from "@/web/components/ui/card"
 import {
   Dialog,
   DialogClose,
@@ -31,9 +32,11 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/web/components/ui/dialog"
+import { Field, FieldLabel } from "@/web/components/ui/field"
 import { Input } from "@/web/components/ui/input"
 import { Label } from "@/web/components/ui/label"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/web/components/ui/table"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/web/components/ui/tabs"
 import { downloadCsv } from "@/web/lib/csv"
 import { useOp, useOpMutation } from "@/web/lib/ops"
 import { useEntryAutosave } from "@/web/lib/use-entry-autosave"
@@ -49,29 +52,34 @@ type Cell = Detail["rows"][number]["cells"][string]
 function ExamPage() {
   const { id } = Route.useParams()
   const { tab = "scores" } = Route.useSearch()
+  const navigate = useNavigate({ from: "/exams/$id" })
   const detail = useOp("exams.get", { exam: Number(id) })
   return (
     <QueryState query={detail}>
       {(d) => (
         <div>
           <Header detail={d} />
-          <div className="no-print mb-3 inline-flex rounded-md border bg-card p-0.5 text-sm">
-            {(["scores", "analysis"] as const).map((t) => (
-              <Link
-                key={t}
-                to="/exams/$id"
-                params={{ id }}
-                search={{ tab: t }}
-                className={cn(
-                  "rounded px-3 py-1.5 text-muted-foreground md:px-2.5 md:py-0.5",
-                  tab === t && "bg-muted font-medium text-foreground",
-                )}
-              >
-                {t === "scores" ? "成绩录入" : "考后分析"}
-              </Link>
-            ))}
-          </div>
-          {tab === "scores" ? <ScoreEditor key={d.exam.id} detail={d} /> : <Analysis detail={d} />}
+          <Tabs
+            value={tab}
+            onValueChange={(value) => {
+              if (value === "scores" || value === "analysis") void navigate({ search: { tab: value } })
+            }}
+          >
+            <TabsList aria-label="考试视图" className="no-print mb-3 max-md:h-10!">
+              <TabsTrigger value="scores" className="px-3">
+                成绩录入
+              </TabsTrigger>
+              <TabsTrigger value="analysis" className="px-3">
+                考后分析
+              </TabsTrigger>
+            </TabsList>
+            <TabsContent value="scores">
+              <ScoreEditor key={d.exam.id} detail={d} />
+            </TabsContent>
+            <TabsContent value="analysis">
+              <Analysis detail={d} />
+            </TabsContent>
+          </Tabs>
         </div>
       )}
     </QueryState>
@@ -112,7 +120,7 @@ function Header({ detail }: { detail: Detail }) {
     <>
       <Link
         to="/exams"
-        className="no-print mb-1.5 inline-flex items-center text-xs text-muted-foreground hover:text-brand hover:underline"
+        className="no-print mb-2 inline-flex min-h-8 items-center text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
       >
         ← 考试成绩
       </Link>
@@ -188,10 +196,10 @@ function EditExamDialog({ exam }: { exam: Detail["exam"] }) {
             )
           }}
         >
-          <Label className="grid gap-1.5">
-            考试名称
-            <Input name="title" defaultValue={exam.title} maxLength={100} autoFocus required />
-          </Label>
+          <Field className="gap-2">
+            <FieldLabel htmlFor="edit-exam-title">考试名称</FieldLabel>
+            <Input id="edit-exam-title" name="title" defaultValue={exam.title} maxLength={100} autoFocus required />
+          </Field>
           <div className="space-y-1.5">
             <span className="block text-sm font-medium">类型</span>
             <div className="flex flex-wrap gap-1.5">
@@ -200,7 +208,7 @@ function EditExamDialog({ exam }: { exam: Detail["exam"] }) {
                   key={k}
                   type="button"
                   size="sm"
-                  variant={type === k ? "default" : "outline"}
+                  variant={type === k ? "secondary" : "outline"}
                   onClick={() => setType(k)}
                 >
                   {examTypes[k]}
@@ -209,10 +217,10 @@ function EditExamDialog({ exam }: { exam: Detail["exam"] }) {
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <Label className="grid gap-1.5">
-              日期（可空）
-              <Input name="date" type="date" defaultValue={exam.date ?? ""} />
-            </Label>
+            <Field className="gap-2">
+              <FieldLabel htmlFor="edit-exam-date">日期（可空）</FieldLabel>
+              <Input id="edit-exam-date" name="date" type="date" defaultValue={exam.date ?? ""} />
+            </Field>
             <Label className="grid gap-1.5">
               同卷标记（可空）
               <Input
@@ -372,7 +380,7 @@ function ScoreEditor({ detail }: { detail: Detail }) {
           这个班还没有学生，先导入名册就能录入成绩。
         </Empty>
       ) : (
-        <div className="rounded-md border bg-card">
+        <Card className="min-w-0 py-0">
           <Table>
             <TableHeader>
               <TableRow>
@@ -401,7 +409,7 @@ function ScoreEditor({ detail }: { detail: Detail }) {
                     <Link
                       to="/students/$id"
                       params={{ id: String(r.student.id) }}
-                      className="text-brand underline-offset-2 hover:underline"
+                      className="underline-offset-4 hover:underline"
                     >
                       {r.student.name}
                     </Link>
@@ -455,7 +463,7 @@ function ScoreEditor({ detail }: { detail: Detail }) {
               ))}
             </TableBody>
           </Table>
-        </div>
+        </Card>
       )}
       {rows.length > 0 && <StatsTable stats={detail.stats} />}
     </div>
@@ -464,7 +472,7 @@ function ScoreEditor({ detail }: { detail: Detail }) {
 
 function StatsTable({ stats }: { stats: Detail["stats"] }) {
   return (
-    <div className="mt-4 rounded-md border bg-card">
+    <Card className="mt-4 min-w-0 py-0">
       <Table className="tabular-nums">
         <TableHeader>
           <TableRow>
@@ -493,7 +501,7 @@ function StatsTable({ stats }: { stats: Detail["stats"] }) {
           ))}
         </TableBody>
       </Table>
-    </div>
+    </Card>
   )
 }
 
@@ -547,16 +555,19 @@ function Analysis({ detail }: { detail: Detail }) {
           <>
             <StatsTable stats={a.stats} />
 
-            <section>
-              <div className="mb-2 flex flex-wrap items-center gap-2">
-                <h2 className="font-semibold">进步与退步</h2>
-                {a.progress && (
-                  <span className="text-sm text-muted-foreground">
+            <SectionCard
+              title="进步与退步"
+              description={
+                a.progress && (
+                  <>
                     {a.progress.subject} · 对比「{a.progress.compareExam.title}」 ·{" "}
                     {a.progress.by === "rank" ? "按班级名次" : "按分数（满分不同时折算）"}
-                  </span>
-                )}
-                {a.progress && a.progress.improved.length > 0 && (
+                  </>
+                )
+              }
+              actions={
+                a.progress &&
+                a.progress.improved.length > 0 && (
                   <Button
                     size="sm"
                     variant="outline"
@@ -574,8 +585,9 @@ function Analysis({ detail }: { detail: Detail }) {
                   >
                     进步前 5 名加分
                   </Button>
-                )}
-              </div>
+                )
+              }
+            >
               {!a.progress ? (
                 <Empty>这个班在这场之前没有别的考试，暂时没法比较进退步。</Empty>
               ) : (
@@ -584,24 +596,21 @@ function Analysis({ detail }: { detail: Detail }) {
                   <ProgressList title="退步" rows={a.progress.declined} by={a.progress.by} tone="bad" />
                 </div>
               )}
-            </section>
+            </SectionCard>
 
-            <section>
-              <h2 className="mb-2 font-semibold">临界生</h2>
-              <p className="mb-2 text-xs text-muted-foreground">
-                离及格线（{fmt(a.borderline.passLine)}）、优秀线（{fmt(a.borderline.excellentLine)}）差满分 10%
-                以内的学生。
-              </p>
+            <SectionCard
+              title="临界生"
+              description={`离及格线（${fmt(a.borderline.passLine)}）、优秀线（${fmt(a.borderline.excellentLine)}）差满分 10% 以内的学生。`}
+            >
               <div className="grid gap-3 md:grid-cols-2">
                 <BorderList title="接近及格" rows={a.borderline.pass} />
                 <BorderList title="接近优秀" rows={a.borderline.excellent} />
               </div>
-            </section>
+            </SectionCard>
 
             {a.peers.length > 0 && (
-              <section>
-                <h2 className="mb-2 font-semibold">同卷班级对比</h2>
-                <div className="rounded-md border bg-card">
+              <SectionCard title="同卷班级对比">
+                <Card className="min-w-0 py-0">
                   <Table className="tabular-nums">
                     <TableHeader>
                       <TableRow>
@@ -639,7 +648,7 @@ function Analysis({ detail }: { detail: Detail }) {
                               <Link
                                 to="/exams/$id"
                                 params={{ id: String(p.exam.id) }}
-                                className="text-brand underline-offset-2 hover:underline"
+                                className="underline-offset-4 hover:underline"
                               >
                                 {p.className}
                               </Link>
@@ -652,8 +661,8 @@ function Analysis({ detail }: { detail: Detail }) {
                       )}
                     </TableBody>
                   </Table>
-                </div>
-              </section>
+                </Card>
+              </SectionCard>
             )}
           </>
         )}
@@ -687,7 +696,7 @@ function ProgressList({
               <Link
                 to="/students/$id"
                 params={{ id: String(r.student.id) }}
-                className="w-16 font-medium text-brand underline-offset-2 hover:underline"
+                className="w-16 font-medium underline-offset-4 hover:underline"
               >
                 {r.student.name}
               </Link>
@@ -723,7 +732,7 @@ function BorderList({ title, rows }: { title: string; rows: OpData<"exams.analyz
               <Link
                 to="/students/$id"
                 params={{ id: String(r.student.id) }}
-                className="w-16 font-medium text-brand underline-offset-2 hover:underline"
+                className="w-16 font-medium underline-offset-4 hover:underline"
               >
                 {r.student.name}
               </Link>

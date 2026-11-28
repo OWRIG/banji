@@ -2,7 +2,8 @@ import { createFileRoute, Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import { useEffect, useState } from "react"
 import type { BriefSections } from "@/server/registry"
-import { PageHeader, QueryState } from "@/web/components/common"
+import { PageHeader, QueryState, SectionCard } from "@/web/components/common"
+import { Badge } from "@/web/components/ui/badge"
 import { Button } from "@/web/components/ui/button"
 import { authClient } from "@/web/lib/auth-client"
 import { useClasses } from "@/web/lib/class"
@@ -19,8 +20,7 @@ function TodayPage() {
     <QueryState query={brief}>
       {(data) => {
         const lastBackup = data.sections.system?.lastBackup ?? null
-        const days = lastBackup ? (Date.now() - new Date(lastBackup.createdAt).getTime()) / 86_400_000 : null
-        const staleBackup = days == null || days > 7
+        const staleBackup = !lastBackup || Date.now() - new Date(lastBackup.createdAt).getTime() > 7 * 86_400_000
         return (
           <div className="space-y-6">
             <PageHeader
@@ -40,28 +40,23 @@ function TodayPage() {
 
             {webModules.map((m) => m.HomeCard && <m.HomeCard key={m.id} brief={data} />)}
 
-            <section
-              className={cn(
-                "flex flex-wrap items-center justify-between gap-2 rounded-md border px-3.5 py-2.5 text-sm",
-                staleBackup ? "border-destructive/40 bg-destructive/5" : "bg-card",
-              )}
+            <SectionCard
+              title={<>数据备份 {staleBackup && <Badge variant="outline">需要关注</Badge>}</>}
+              actions={
+                <Button asChild variant="outline">
+                  <Link to="/settings" hash="backup" hashScrollIntoView>
+                    管理备份
+                  </Link>
+                </Button>
+              }
             >
-              <div>
-                <span className="font-medium">数据备份：</span>
+              <p className="text-muted-foreground">
                 {lastBackup
                   ? `最近一次 ${new Date(lastBackup.createdAt).toLocaleString("zh-CN", { hour12: false })}`
                   : "还没有备份"}
-                <span className="text-muted-foreground">（服务开着时每天自动备份一次）</span>
-              </div>
-              <Link
-                to="/settings"
-                hash="backup"
-                hashScrollIntoView
-                className="no-print shrink-0 font-medium text-brand hover:underline"
-              >
-                管理备份 →
-              </Link>
-            </section>
+                <span>（服务开着时每天自动备份一次）</span>
+              </p>
+            </SectionCard>
           </div>
         )
       }}
@@ -167,18 +162,12 @@ function StartGuide({ first }: { first?: NonNullable<BriefSections["checks"]>["f
   const nextIndex = steps.findIndex((s) => !s.done)
 
   return (
-    <section className="rounded-md border bg-card p-4">
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-baseline gap-2.5">
-          <h2 className="font-semibold">开始使用</h2>
-          <span className="text-xs text-muted-foreground tabular-nums">
-            已完成 {doneCount} / {steps.length}
-          </span>
-        </div>
+    <SectionCard
+      title="开始使用"
+      description={`已完成 ${doneCount} / ${steps.length}`}
+      actions={
         <Button
-          size="xs"
           variant="ghost"
-          className="text-muted-foreground"
           onClick={() => {
             localStorage.setItem(key, "done")
             setHidden(true)
@@ -186,7 +175,8 @@ function StartGuide({ first }: { first?: NonNullable<BriefSections["checks"]>["f
         >
           不再显示
         </Button>
-      </div>
+      }
+    >
       <QueryState query={classes}>
         {() => (
           <ol className="space-y-1.5 text-sm">
@@ -197,22 +187,16 @@ function StartGuide({ first }: { first?: NonNullable<BriefSections["checks"]>["f
                   key={step.title}
                   className={cn(
                     "flex flex-wrap items-center gap-x-3 gap-y-2 rounded-md border px-3 py-2",
-                    isNext ? "border-brand/40 bg-accent/40" : "border-transparent bg-muted/30",
+                    isNext ? "border-input bg-accent/40" : "border-transparent bg-muted/30",
                   )}
                 >
-                  <span
-                    className={cn(
-                      "inline-flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-medium tabular-nums",
-                      step.done
-                        ? "bg-success/15 text-success"
-                        : isNext
-                          ? "bg-brand text-primary-foreground"
-                          : "border bg-card text-muted-foreground",
-                    )}
+                  <Badge
+                    variant={isNext ? "secondary" : "outline"}
+                    className="min-w-5 justify-center px-1 tabular-nums"
                     aria-hidden
                   >
                     {step.done ? "✓" : i + 1}
-                  </span>
+                  </Badge>
                   <span className="sr-only">{step.done ? "已完成" : isNext ? "下一步" : "待完成"}</span>
                   <div className="min-w-0 flex-1">
                     <div className={cn("font-medium", step.done && "text-muted-foreground line-through")}>
@@ -227,6 +211,6 @@ function StartGuide({ first }: { first?: NonNullable<BriefSections["checks"]>["f
           </ol>
         )}
       </QueryState>
-    </section>
+    </SectionCard>
   )
 }

@@ -1,19 +1,11 @@
 import { Link } from "@tanstack/react-router"
-import { cn } from "cn"
-import { useState } from "react"
-import { Delta, Empty } from "@/web/components/common"
+import { useRef, useState } from "react"
+import { ActionMenu } from "@/web/components/action-menu"
+import { Delta, Empty, PointDirection, SectionCard } from "@/web/components/common"
 import { Button } from "@/web/components/ui/button"
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/web/components/ui/dialog"
+import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/web/components/ui/dialog"
+import { Field, FieldLabel } from "@/web/components/ui/field"
 import { Input } from "@/web/components/ui/input"
-import { Label } from "@/web/components/ui/label"
 import { useOpMutation } from "@/web/lib/ops"
 import type { WebModule } from "@/web/modules"
 
@@ -26,6 +18,7 @@ export function manualReason({ ruleName, note, delta }: Entry) {
 }
 
 export function PointEntryActions({ entry }: { entry: Entry }) {
+  const menu = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState(false)
   const [direction, setDirection] = useState<-1 | 1>(entry.delta < 0 ? -1 : 1)
   const [amount, setAmount] = useState(String(Math.abs(entry.delta)))
@@ -48,13 +41,21 @@ export function PointEntryActions({ entry }: { entry: Entry }) {
 
   return (
     <div className="no-print inline-flex flex-nowrap items-center justify-end gap-0.5">
+      <ActionMenu
+        iconOnly
+        label="积分记录操作"
+        triggerRef={menu}
+        items={[{ label: "编辑", onSelect: () => handleOpenChange(true) }]}
+        danger={{ label: "删除", disabled: revoke.isPending, onSelect: () => revoke.mutate({ eventIds: [entry.id] }) }}
+      />
       <Dialog open={open} onOpenChange={handleOpenChange}>
-        <DialogTrigger asChild>
-          <Button variant="ghost" size="xs" className="h-7 px-2 text-brand hover:text-brand md:h-6">
-            编辑
-          </Button>
-        </DialogTrigger>
-        <DialogContent aria-describedby={undefined}>
+        <DialogContent
+          aria-describedby={undefined}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault()
+            menu.current?.focus()
+          }}
+        >
           <DialogHeader>
             <DialogTitle>编辑积分记录</DialogTitle>
           </DialogHeader>
@@ -72,34 +73,12 @@ export function PointEntryActions({ entry }: { entry: Entry }) {
             <div className="flex flex-wrap items-end gap-3">
               <div className="space-y-1.5">
                 <span className="block text-sm font-medium">类型</span>
-                <div className="inline-flex rounded-md border bg-muted/40 p-0.5">
-                  <button
-                    type="button"
-                    aria-pressed={direction === -1}
-                    onClick={() => setDirection(-1)}
-                    className={cn(
-                      "rounded px-3 py-1.5 text-sm font-medium transition-colors md:py-1",
-                      direction === -1 ? "bg-destructive text-white" : "text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    扣分
-                  </button>
-                  <button
-                    type="button"
-                    aria-pressed={direction === 1}
-                    onClick={() => setDirection(1)}
-                    className={cn(
-                      "rounded px-3 py-1.5 text-sm font-medium transition-colors md:py-1",
-                      direction === 1 ? "bg-success text-white" : "text-muted-foreground hover:text-foreground",
-                    )}
-                  >
-                    加分
-                  </button>
-                </div>
+                <PointDirection value={direction} onChange={setDirection} />
               </div>
-              <Label className="grid w-24 gap-1.5">
-                分值
+              <Field className="w-24 gap-2">
+                <FieldLabel htmlFor="edit-point-value">分值</FieldLabel>
                 <Input
+                  id="edit-point-value"
                   type="number"
                   min={1}
                   max={100}
@@ -108,11 +87,12 @@ export function PointEntryActions({ entry }: { entry: Entry }) {
                   className="tabular-nums"
                   required
                 />
-              </Label>
+              </Field>
             </div>
-            <Label className="grid gap-1.5">
-              原因
+            <Field className="gap-2">
+              <FieldLabel htmlFor="edit-point-reason">原因</FieldLabel>
               <Input
+                id="edit-point-reason"
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 maxLength={233}
@@ -120,7 +100,7 @@ export function PointEntryActions({ entry }: { entry: Entry }) {
                 onFocus={(e) => e.currentTarget.select()}
                 required
               />
-            </Label>
+            </Field>
             <DialogFooter>
               <DialogClose asChild>
                 <Button type="button" variant="outline">
@@ -134,15 +114,6 @@ export function PointEntryActions({ entry }: { entry: Entry }) {
           </form>
         </DialogContent>
       </Dialog>
-      <Button
-        size="xs"
-        variant="ghost"
-        className="h-7 px-2 text-muted-foreground hover:text-destructive md:h-6"
-        disabled={revoke.isPending}
-        onClick={() => revoke.mutate({ eventIds: [entry.id] })}
-      >
-        删除
-      </Button>
     </div>
   )
 }
@@ -154,15 +125,18 @@ export const pointsWeb: WebModule = {
     const data = profile.sections.points
     if (!data) return null
     return (
-      <section>
-        <div className="mb-2 flex flex-wrap items-baseline gap-2">
-          <h2 className="font-semibold">
+      <SectionCard
+        title={
+          <>
             积分 <Delta n={data.net} className="ml-1" />
-          </h2>
-          <span className="text-xs text-muted-foreground tabular-nums">
-            加 +{data.bonus} · 扣 {data.minus}
-          </span>
-        </div>
+          </>
+        }
+        description={
+          <>
+            加 <Delta n={data.bonus} /> · 扣 <Delta n={data.minus} />
+          </>
+        }
+      >
         {data.events.length === 0 ? (
           <Empty
             action={
@@ -174,22 +148,19 @@ export const pointsWeb: WebModule = {
             还没有积分记录，可以在「积分」给学生加分或扣分。
           </Empty>
         ) : (
-          <ul className="divide-y rounded-md border bg-card">
+          <ul className="divide-y">
             {(showAll ? data.events : data.events.slice(0, 30)).map((e) => (
-              <li key={e.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm">
-                <span className="w-20 shrink-0 text-xs text-muted-foreground tabular-nums">
+              <li key={e.id} className="flex items-center gap-2 py-2 text-sm">
+                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
                   {new Date(e.createdAt).toLocaleDateString("zh-CN")}
                 </span>
                 <Delta n={e.delta} className="min-w-8 shrink-0 text-right font-medium" />
-                <div className="min-w-36 flex-1 wrap-anywhere">
+                <div className="min-w-0 flex-1 wrap-anywhere">
                   <span>{e.sourceType ? e.ruleName : manualReason(e)}</span>
                   {e.sourceType && (
                     <div className="mt-0.5 text-xs text-muted-foreground">
                       {e.source?.href ? (
-                        <a
-                          href={e.source.href}
-                          className="text-brand underline decoration-brand/40 underline-offset-2 hover:decoration-brand"
-                        >
+                        <a href={e.source.href} className="underline-offset-4 hover:underline">
                           来自「{e.source.label}」→
                         </a>
                       ) : e.source ? (
@@ -214,7 +185,7 @@ export const pointsWeb: WebModule = {
             {showAll ? "收起较早记录" : `显示全部 ${data.events.length} 条`}
           </Button>
         )}
-      </section>
+      </SectionCard>
     )
   },
 }

@@ -2,9 +2,12 @@ import { createFileRoute, Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import { type FormEvent, useState } from "react"
 import { toast } from "sonner"
-import { Empty, PageHeader, QueryState } from "@/web/components/common"
+import { ActionMenu } from "@/web/components/action-menu"
+import { Empty, PageHeader, QueryState, SectionCard } from "@/web/components/common"
 import { useDangerOp } from "@/web/components/danger"
+import { Badge } from "@/web/components/ui/badge"
 import { Button } from "@/web/components/ui/button"
+import { Field, FieldLabel } from "@/web/components/ui/field"
 import { Input } from "@/web/components/ui/input"
 import { Textarea } from "@/web/components/ui/textarea"
 import { authClient } from "@/web/lib/auth-client"
@@ -25,10 +28,10 @@ function Section({
   children: React.ReactNode
 }) {
   return (
-    <section id={id} className="scroll-mt-4 rounded-md border bg-card p-4">
-      <h2 className="font-semibold">{title}</h2>
-      {desc && <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{desc}</p>}
-      <div className="mt-3.5">{children}</div>
+    <section id={id} className="scroll-mt-4">
+      <SectionCard title={title} description={desc}>
+        {children}
+      </SectionCard>
     </section>
   )
 }
@@ -49,13 +52,9 @@ function SettingsPage() {
       <PageHeader title="数据与设置" subtitle="备份数据、管理功能开关、撤销历史操作、导入名册和连接 AI 助手。" />
       <nav aria-label="设置分区" className="no-print flex flex-wrap gap-1.5 text-xs">
         {sectionAnchors.map((item) => (
-          <a
-            key={item.href}
-            href={item.href}
-            className="rounded-md border bg-card px-2.5 py-1.5 text-muted-foreground transition-colors hover:border-brand/40 hover:text-brand"
-          >
-            {item.label}
-          </a>
+          <Button key={item.href} asChild variant="outline" size="sm">
+            <a href={item.href}>{item.label}</a>
+          </Button>
         ))}
       </nav>
       <NameSection />
@@ -95,8 +94,11 @@ function NameSection() {
       title="称呼"
       desc="工作台的名字跟着称呼走，例如称呼是「杨老师」，左上角就显示「杨老师工作台」。"
     >
-      <form onSubmit={save} className="flex flex-wrap items-center gap-2">
-        <Input value={value} onChange={(e) => setName(e.target.value)} maxLength={20} className="h-9 w-48" />
+      <form onSubmit={save} className="flex flex-wrap items-end gap-3">
+        <Field className="w-full gap-2 sm:max-w-64">
+          <FieldLabel htmlFor="teacher-name">老师称呼</FieldLabel>
+          <Input id="teacher-name" value={value} onChange={(e) => setName(e.target.value)} maxLength={20} />
+        </Field>
         <Button type="submit" size="sm" disabled={saving || !value.trim() || value.trim() === current}>
           保存称呼
         </Button>
@@ -180,9 +182,9 @@ function ModulesSection() {
                   <div className="flex flex-wrap items-center gap-2">
                     <span className={m.enabled ? "font-medium" : "font-medium text-muted-foreground"}>{m.title}</span>
                     {m.core ? (
-                      <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">核心</span>
+                      <Badge variant="secondary">核心</Badge>
                     ) : !m.enabled ? (
-                      <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">已停用</span>
+                      <Badge variant="secondary">已停用</Badge>
                     ) : null}
                   </div>
                   <div className="mt-0.5 text-xs text-muted-foreground">{m.description}</div>
@@ -239,9 +241,9 @@ function HistorySection() {
                     </div>
                   </div>
                   {h.undoneAt ? (
-                    <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">
+                    <Badge variant="secondary" className="shrink-0">
                       已撤销
-                    </span>
+                    </Badge>
                   ) : (
                     h.opName !== "undo" && (
                       <Button
@@ -466,7 +468,7 @@ function TokenSection() {
         to="/guide"
         hash="ai"
         hashScrollIntoView
-        className="mb-3 inline-block text-sm font-medium text-brand underline decoration-brand/40 underline-offset-2 hover:decoration-brand"
+        className="mb-3 inline-block text-sm font-medium underline-offset-4 hover:underline"
       >
         查看 AI 助手连接步骤 →
       </Link>
@@ -498,7 +500,7 @@ function TokenSection() {
         </Button>
       </form>
       {created && (
-        <div className="mt-3 rounded-md border border-brand bg-accent px-3 py-2.5 text-sm">
+        <div className="mt-3 rounded-md border border-border bg-accent px-3 py-2.5 text-sm">
           <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
             <span className="font-medium">令牌只显示这一次，请马上复制保存：</span>
             <Button size="xs" variant={copiedToken ? "secondary" : "default"} onClick={() => void copyCreatedToken()}>
@@ -525,15 +527,18 @@ function TokenSection() {
                     {t.revokedAt ? "已作废" : t.lastUsedAt ? `最近使用 ${fmtTime(t.lastUsedAt)}` : "从未使用"}
                   </span>
                   {!t.revokedAt && (
-                    <Button
-                      size="xs"
-                      variant="ghost"
-                      className="ml-auto h-7 px-2 text-muted-foreground hover:text-destructive md:h-6"
-                      disabled={revoke.isPending}
-                      onClick={() => revoke.mutate({ id: t.id })}
-                    >
-                      作废
-                    </Button>
+                    <div className="ml-auto">
+                      <ActionMenu
+                        iconOnly
+                        label={`${t.name}的令牌操作`}
+                        items={[]}
+                        danger={{
+                          label: "作废",
+                          disabled: revoke.isPending,
+                          onSelect: () => revoke.mutate({ id: t.id }),
+                        }}
+                      />
+                    </div>
                   )}
                 </li>
               ))}

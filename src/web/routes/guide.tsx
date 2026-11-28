@@ -1,13 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router"
-import { cn } from "cn"
 import { useState } from "react"
-import { PageHeader } from "@/web/components/common"
+import { ChoiceGroup, PageHeader, SectionCard } from "@/web/components/common"
 import { Button } from "@/web/components/ui/button"
 import { copyText } from "@/web/lib/copy"
 
 export const Route = createFileRoute("/guide")({ component: GuidePage })
 
-const inlineLink = "font-medium text-brand underline decoration-brand/40 underline-offset-2 hover:decoration-brand"
+const inlineLink = "font-medium underline-offset-4 hover:underline"
 
 const dailySteps = [
   {
@@ -109,218 +108,219 @@ function GuidePage() {
           { href: "#points-undo", label: "积分与撤销" },
           { href: "#ai", label: "连接 AI 助手" },
         ].map((item) => (
-          <a
-            key={item.href}
-            href={item.href}
-            className="rounded-md border bg-card px-2.5 py-1.5 text-muted-foreground transition-colors hover:border-brand/40 hover:text-brand"
-          >
-            {item.label}
-          </a>
+          <Button key={item.href} asChild variant="outline" size="sm">
+            <a href={item.href}>{item.label}</a>
+          </Button>
         ))}
       </nav>
 
-      <section id="daily" className="scroll-mt-4 space-y-3 rounded-md border bg-card p-4">
-        <div>
-          <h2 className="font-semibold">每天怎么用</h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">按这 4 步走，五分钟就能上手。</p>
-        </div>
-        <ol className="space-y-2.5 text-sm">
-          {dailySteps.map((step, i) => (
-            <li key={step.title} className="flex items-start gap-3 rounded-md bg-muted/35 px-3 py-2.5">
-              <span
-                className="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-brand text-xs font-medium text-primary-foreground tabular-nums"
-                aria-hidden
-              >
-                {i + 1}
-              </span>
-              <div className="min-w-0 flex-1 space-y-1.5">
-                <div className="font-medium text-foreground">{step.title}</div>
-                <p className="text-muted-foreground leading-relaxed">{step.detail}</p>
-                {step.action && <div className="no-print pt-0.5">{step.action}</div>}
-              </div>
-            </li>
-          ))}
-        </ol>
+      <section id="daily" className="scroll-mt-4">
+        <SectionCard title="每天怎么用">
+          <div className="space-y-3 text-sm leading-relaxed">
+            <div>
+              <p className="mt-0.5 text-xs text-muted-foreground">按这 4 步走，五分钟就能上手。</p>
+            </div>
+            <ol className="space-y-2.5 text-sm">
+              {dailySteps.map((step, i) => (
+                <li key={step.title} className="flex items-start gap-3 rounded-md bg-muted/35 px-3 py-2.5">
+                  <span
+                    className="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-foreground text-xs font-medium text-primary-foreground tabular-nums"
+                    aria-hidden
+                  >
+                    {i + 1}
+                  </span>
+                  <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="font-medium text-foreground">{step.title}</div>
+                    <p className="text-muted-foreground leading-relaxed">{step.detail}</p>
+                    {step.action && <div className="no-print pt-0.5">{step.action}</div>}
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </div>
+        </SectionCard>
       </section>
 
-      <section id="pages" className="scroll-mt-4 space-y-3 rounded-md border bg-card p-4 text-sm">
-        <div>
-          <h2 className="font-semibold">各页面作用</h2>
-          <p className="mt-0.5 text-xs text-muted-foreground">点击名称可直接跳转。</p>
-        </div>
-        <dl className="divide-y">
-          {pageDirectory.map((item) => (
-            <div key={item.to} className="grid gap-1 py-2 first:pt-0 last:pb-0 sm:grid-cols-[7rem_1fr] sm:gap-3">
-              <dt>
-                <Link to={item.to} className={inlineLink}>
-                  {item.label}
-                </Link>
-              </dt>
-              <dd className="text-muted-foreground leading-relaxed">{item.desc}</dd>
+      <section id="pages" className="scroll-mt-4">
+        <SectionCard title="各页面作用">
+          <div className="space-y-3 text-sm leading-relaxed">
+            <div>
+              <p className="mt-0.5 text-xs text-muted-foreground">点击名称可直接跳转。</p>
             </div>
-          ))}
-        </dl>
+            <dl className="divide-y">
+              {pageDirectory.map((item) => (
+                <div key={item.to} className="grid gap-1 py-2 first:pt-0 last:pb-0 sm:grid-cols-[7rem_1fr] sm:gap-3">
+                  <dt>
+                    <Link to={item.to} className={inlineLink}>
+                      {item.label}
+                    </Link>
+                  </dt>
+                  <dd className="text-muted-foreground leading-relaxed">{item.desc}</dd>
+                </div>
+              ))}
+            </dl>
+          </div>
+        </SectionCard>
       </section>
 
       <div id="points-undo" className="scroll-mt-4 grid gap-4 md:grid-cols-2">
-        <section className="space-y-2.5 rounded-md border bg-card p-4 text-sm leading-relaxed">
-          <h2 className="font-semibold">积分怎么算</h2>
-          <ul className="list-disc space-y-2 pl-4 text-muted-foreground">
-            <li>
-              <strong className="font-medium text-foreground">手动记分：</strong>在「积分」选扣分或加分、学生与原因；
-              常用原因可在「管理常用原因」增删修改。
-            </li>
-            <li>
-              <strong className="font-medium text-foreground">自动加分：</strong>
-              默写满分、背书一次过默认各 +1 分；考试可在「考后分析」给进步前 5 名加分。
-            </li>
-            <li>
-              <strong className="font-medium text-foreground">未登记扣分：</strong>
-              开启后，北京时间当天结束仍未登记默认 -1
-              分（请假、免测不扣；补填或清空自动退回，空白时也可点「免未登记扣分」）。
-            </li>
-          </ul>
-          <p className="pt-1 text-xs">
-            随时可以在{" "}
-            <Link className={inlineLink} to="/settings" hash="point-rules" hashScrollIntoView>
-              数据与设置 → 自动积分
-            </Link>{" "}
-            启停规则或调整分值。
-          </p>
+        <section className="scroll-mt-4">
+          <SectionCard title="积分怎么算">
+            <div className="space-y-3 text-sm leading-relaxed">
+              <ul className="list-disc space-y-2 pl-4 text-muted-foreground">
+                <li>
+                  <strong className="font-medium text-foreground">手动记分：</strong>
+                  在「积分」选扣分或加分、学生与原因； 常用原因可在「管理常用原因」增删修改。
+                </li>
+                <li>
+                  <strong className="font-medium text-foreground">自动加分：</strong>
+                  默写满分、背书一次过默认各 +1 分；考试可在「考后分析」给进步前 5 名加分。
+                </li>
+                <li>
+                  <strong className="font-medium text-foreground">未登记扣分：</strong>
+                  开启后，北京时间当天结束仍未登记默认 -1
+                  分（请假、免测不扣；补填或清空自动退回，空白时也可点「免未登记扣分」）。
+                </li>
+              </ul>
+              <p className="pt-1 text-xs">
+                随时可以在{" "}
+                <Link className={inlineLink} to="/settings" hash="point-rules" hashScrollIntoView>
+                  数据与设置 → 自动积分
+                </Link>{" "}
+                启停规则或调整分值。
+              </p>
+            </div>
+          </SectionCard>
         </section>
 
-        <section className="space-y-2.5 rounded-md border bg-card p-4 text-sm leading-relaxed">
-          <h2 className="font-semibold">点错怎么撤销</h2>
-          <p className="font-medium text-foreground">不用担心误操作，绝大多数修改都能一键撤回。</p>
-          <ol className="list-decimal space-y-2 pl-4 text-muted-foreground">
-            <li>
-              <strong className="font-medium text-foreground">刚保存完：</strong>
-              直接点页面顶部绿色提示条里的「撤销」。
-            </li>
-            <li>
-              <strong className="font-medium text-foreground">提示已消失：</strong>去{" "}
-              <Link className={inlineLink} to="/settings" hash="operation-history" hashScrollIntoView>
-                数据与设置 → 操作记录
-              </Link>{" "}
-              找到那笔操作点「撤销」。
-            </li>
-          </ol>
-          <p className="text-xs text-muted-foreground">
-            提示：如果同一条记录之后又被修改过，系统会提示冲突，避免误覆盖新数据。
-          </p>
+        <section className="scroll-mt-4">
+          <SectionCard title="点错怎么撤销">
+            <div className="space-y-3 text-sm leading-relaxed">
+              <p className="font-medium text-foreground">不用担心误操作，绝大多数修改都能一键撤回。</p>
+              <ol className="list-decimal space-y-2 pl-4 text-muted-foreground">
+                <li>
+                  <strong className="font-medium text-foreground">刚保存完：</strong>
+                  直接点页面顶部绿色提示条里的「撤销」。
+                </li>
+                <li>
+                  <strong className="font-medium text-foreground">提示已消失：</strong>去{" "}
+                  <Link className={inlineLink} to="/settings" hash="operation-history" hashScrollIntoView>
+                    数据与设置 → 操作记录
+                  </Link>{" "}
+                  找到那笔操作点「撤销」。
+                </li>
+              </ol>
+              <p className="text-xs text-muted-foreground">
+                提示：如果同一条记录之后又被修改过，系统会提示冲突，避免误覆盖新数据。
+              </p>
+            </div>
+          </SectionCard>
         </section>
       </div>
 
-      <section id="ai" className="scroll-mt-4 space-y-4 rounded-md border bg-card p-4 text-sm leading-relaxed">
-        <div>
-          <h2 className="text-base font-semibold">让 AI 助手帮忙（MCP 连接）</h2>
-          <p className="mt-1 text-muted-foreground">
-            把工作台接到支持 MCP 的 AI 助手（如 Cherry Studio、Claude
-            Desktop）后，你可以直接用说话的方式查名单、录成绩、记积分。
-          </p>
-        </div>
+      <section id="ai" className="scroll-mt-4">
+        <SectionCard title="让 AI 助手帮忙（MCP 连接）">
+          <div className="space-y-3 text-sm leading-relaxed">
+            <div>
+              <p className="mt-1 text-muted-foreground">
+                把工作台接到支持 MCP 的 AI 助手（如 Cherry Studio、Claude
+                Desktop）后，你可以直接用说话的方式查名单、录成绩、记积分。
+              </p>
+            </div>
 
-        <div className="space-y-1.5 rounded-md bg-muted/40 p-3">
-          <div className="text-xs font-medium text-muted-foreground">连上后可以这样对 AI 说</div>
-          <ul className="space-y-1 text-sm text-foreground">
-            {aiPrompts.map((prompt) => (
-              <li key={prompt}>“{prompt}”</li>
-            ))}
-          </ul>
-        </div>
+            <div className="space-y-1.5 rounded-md bg-muted/40 p-3">
+              <div className="text-xs font-medium text-muted-foreground">连上后可以这样对 AI 说</div>
+              <ul className="space-y-1 text-sm text-foreground">
+                {aiPrompts.map((prompt) => (
+                  <li key={prompt}>“{prompt}”</li>
+                ))}
+              </ul>
+            </div>
 
-        <div className="no-print inline-flex max-w-full overflow-x-auto rounded-md border bg-muted/40 p-0.5 text-sm">
-          <button
-            type="button"
-            onClick={() => setAiTab("remote")}
-            className={cn(
-              "shrink-0 whitespace-nowrap rounded px-3 py-1.5 text-muted-foreground transition-colors hover:text-foreground md:py-1",
-              aiTab === "remote" && "bg-card font-medium text-foreground shadow-xs",
+            <ChoiceGroup
+              label="连接方式"
+              value={aiTab}
+              options={[
+                { value: "remote", label: "Cherry Studio / 远程" },
+                { value: "local", label: "Claude Desktop 本机" },
+              ]}
+              onChange={setAiTab}
+              className="no-print"
+            />
+
+            {aiTab === "remote" ? (
+              <div className="space-y-3">
+                <p className="text-xs text-muted-foreground">
+                  适用：工作台和 Cherry Studio 在同一台电脑，或通过手机 /
+                  云端网址访问（配置中的地址已自动填入当前网址）。
+                </p>
+                <ol className="space-y-2">
+                  <li className="flex items-start gap-2.5">
+                    <StepBadge n={1} />
+                    <div>
+                      前往{" "}
+                      <Link className={inlineLink} to="/settings" hash="agent-access" hashScrollIntoView>
+                        数据与设置 → 远程 AI 助手访问
+                      </Link>
+                      ，给助手取个名字，点「生成令牌」并复制（令牌只显示一次）。
+                    </div>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <StepBadge n={2} />
+                    <div>
+                      复制下方配置，把{" "}
+                      <code className="rounded bg-muted px-1 py-0.5 text-xs">在这里粘贴生成的令牌</code>{" "}
+                      换成刚复制的令牌，保留前面的 <code className="rounded bg-muted px-1 py-0.5 text-xs">Bearer </code>{" "}
+                      和空格。
+                    </div>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <StepBadge n={3} />
+                    <div>
+                      在 Cherry Studio 打开「设置 → MCP → MCP 服务器 → 添加 → 从 JSON
+                      导入」，粘贴并保存。若需逐项填写，选「可流式传输的 HTTP」，填入配置里的地址和{" "}
+                      <code className="rounded bg-muted px-1 py-0.5 text-xs">Authorization</code> 请求头。
+                    </div>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <StepBadge n={4} />
+                    <div>启用「班级工作台」，在对话中选中它即可开始使用。</div>
+                  </li>
+                </ol>
+                <CopyConfig title="HTTP 连接配置（已填入当前地址）" value={httpConfig} />
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <p className="text-xs text-muted-foreground">
+                  适用：工作台安装在本机电脑，用 Claude Desktop 直接通过本地命令连接，无需生成令牌。
+                </p>
+                <ol className="space-y-2">
+                  <li className="flex items-start gap-2.5">
+                    <StepBadge n={1} />
+                    <div>
+                      复制下方配置，把{" "}
+                      <code className="rounded bg-muted px-1 py-0.5 text-xs">/你的工作台安装路径/bin/banji</code>{" "}
+                      改成电脑上的完整路径。
+                    </div>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <StepBadge n={2} />
+                    <div>
+                      在 Claude Desktop 打开「Settings → Developer → Edit Config」，粘贴配置并保存（若文件已有{" "}
+                      <code className="rounded bg-muted px-1 py-0.5 text-xs">mcpServers</code>，把{" "}
+                      <code className="rounded bg-muted px-1 py-0.5 text-xs">banji</code> 放进里面）。
+                    </div>
+                  </li>
+                  <li className="flex items-start gap-2.5">
+                    <StepBadge n={3} />
+                    <div>重启 Claude Desktop 即可使用。</div>
+                  </li>
+                </ol>
+                <CopyConfig title="Claude Desktop 本机配置" value={localConfig} />
+              </div>
             )}
-          >
-            Cherry Studio / 远程
-          </button>
-          <button
-            type="button"
-            onClick={() => setAiTab("local")}
-            className={cn(
-              "shrink-0 whitespace-nowrap rounded px-3 py-1.5 text-muted-foreground transition-colors hover:text-foreground md:py-1",
-              aiTab === "local" && "bg-card font-medium text-foreground shadow-xs",
-            )}
-          >
-            Claude Desktop 本机
-          </button>
-        </div>
-
-        {aiTab === "remote" ? (
-          <div className="space-y-3">
-            <p className="text-xs text-muted-foreground">
-              适用：工作台和 Cherry Studio 在同一台电脑，或通过手机 / 云端网址访问（配置中的地址已自动填入当前网址）。
-            </p>
-            <ol className="space-y-2">
-              <li className="flex items-start gap-2.5">
-                <StepBadge n={1} />
-                <div>
-                  前往{" "}
-                  <Link className={inlineLink} to="/settings" hash="agent-access" hashScrollIntoView>
-                    数据与设置 → 远程 AI 助手访问
-                  </Link>
-                  ，给助手取个名字，点「生成令牌」并复制（令牌只显示一次）。
-                </div>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <StepBadge n={2} />
-                <div>
-                  复制下方配置，把 <code className="rounded bg-muted px-1 py-0.5 text-xs">在这里粘贴生成的令牌</code>{" "}
-                  换成刚复制的令牌，保留前面的 <code className="rounded bg-muted px-1 py-0.5 text-xs">Bearer </code>{" "}
-                  和空格。
-                </div>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <StepBadge n={3} />
-                <div>
-                  在 Cherry Studio 打开「设置 → MCP → MCP 服务器 → 添加 → 从 JSON
-                  导入」，粘贴并保存。若需逐项填写，选「可流式传输的 HTTP」，填入配置里的地址和{" "}
-                  <code className="rounded bg-muted px-1 py-0.5 text-xs">Authorization</code> 请求头。
-                </div>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <StepBadge n={4} />
-                <div>启用「班级工作台」，在对话中选中它即可开始使用。</div>
-              </li>
-            </ol>
-            <CopyConfig title="HTTP 连接配置（已填入当前地址）" value={httpConfig} />
           </div>
-        ) : (
-          <div className="space-y-3">
-            <p className="text-xs text-muted-foreground">
-              适用：工作台安装在本机电脑，用 Claude Desktop 直接通过本地命令连接，无需生成令牌。
-            </p>
-            <ol className="space-y-2">
-              <li className="flex items-start gap-2.5">
-                <StepBadge n={1} />
-                <div>
-                  复制下方配置，把{" "}
-                  <code className="rounded bg-muted px-1 py-0.5 text-xs">/你的工作台安装路径/bin/banji</code>{" "}
-                  改成电脑上的完整路径。
-                </div>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <StepBadge n={2} />
-                <div>
-                  在 Claude Desktop 打开「Settings → Developer → Edit Config」，粘贴配置并保存（若文件已有{" "}
-                  <code className="rounded bg-muted px-1 py-0.5 text-xs">mcpServers</code>，把{" "}
-                  <code className="rounded bg-muted px-1 py-0.5 text-xs">banji</code> 放进里面）。
-                </div>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <StepBadge n={3} />
-                <div>重启 Claude Desktop 即可使用。</div>
-              </li>
-            </ol>
-            <CopyConfig title="Claude Desktop 本机配置" value={localConfig} />
-          </div>
-        )}
+        </SectionCard>
       </section>
     </div>
   )

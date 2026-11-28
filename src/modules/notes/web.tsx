@@ -1,5 +1,9 @@
 import { useState } from "react"
+import { ActionMenu } from "@/web/components/action-menu"
+import { ChoiceGroup, SectionCard } from "@/web/components/common"
+import { Badge } from "@/web/components/ui/badge"
 import { Button } from "@/web/components/ui/button"
+import { Field, FieldLabel } from "@/web/components/ui/field"
 import { Textarea } from "@/web/components/ui/textarea"
 import { useOpMutation } from "@/web/lib/ops"
 import type { WebModule } from "@/web/modules"
@@ -28,52 +32,59 @@ export const notesWeb: WebModule = {
     }
 
     return (
-      <section>
-        <h2 className="mb-2 font-semibold">谈话记录</h2>
-        <div className="no-print mb-2.5 space-y-2">
-          <div className="flex gap-1">
-            {(Object.keys(noteKinds) as NoteKind[]).map((k) => (
-              <Button key={k} size="xs" variant={kind === k ? "default" : "outline"} onClick={() => setKind(k)}>
-                {noteKinds[k]}
-              </Button>
-            ))}
-          </div>
-          <Textarea
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) void save()
-            }}
-            placeholder="记录要点（Ctrl+Enter 保存）"
-            className="h-20"
+      <SectionCard title="谈话记录">
+        <div className="no-print space-y-3">
+          <ChoiceGroup
+            label="记录类型"
+            value={kind}
+            options={(Object.keys(noteKinds) as NoteKind[]).map((value) => ({ value, label: noteKinds[value] }))}
+            onChange={setKind}
           />
+          <Field className="gap-2">
+            <FieldLabel htmlFor="student-note">记录要点</FieldLabel>
+            <Textarea
+              id="student-note"
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) void save()
+              }}
+              placeholder="记录要点（Ctrl+Enter 保存）"
+              className="h-20"
+            />
+          </Field>
           <Button size="sm" onClick={save} disabled={!text.trim() || add.isPending}>
             保存记录
           </Button>
         </div>
         {data.notes.length === 0 ? (
-          <p className="text-sm text-muted-foreground">还没有谈话记录，在上方输入要点即可保存。</p>
+          <p className="mt-4 text-sm text-muted-foreground">还没有谈话记录，在上方输入要点即可保存。</p>
         ) : (
-          <ul className="space-y-1.5 text-sm">
+          <ul className="mt-4 divide-y border-t text-sm">
             {data.notes.map((n) => (
-              <li key={n.id} className="rounded-md border bg-card px-3 py-2">
+              <li key={n.id} className="py-2">
                 <div className="mb-1 flex items-center gap-2 text-xs text-muted-foreground">
                   <span className="tabular-nums">{n.date}</span>
-                  <span>{noteKinds[n.kind as NoteKind] ?? n.kind}</span>
-                  <button
-                    type="button"
-                    className="no-print ml-auto rounded px-1.5 py-0.5 hover:text-destructive"
-                    onClick={() => del.mutate({ id: n.id })}
-                  >
-                    删除
-                  </button>
+                  <Badge variant="secondary">{noteKinds[n.kind as NoteKind] ?? n.kind}</Badge>
+                  <div className="no-print ml-auto">
+                    <ActionMenu
+                      iconOnly
+                      label="谈话记录操作"
+                      items={[]}
+                      danger={{
+                        label: "删除",
+                        onSelect: () => del.mutate({ id: n.id }),
+                        disabled: del.isPending,
+                      }}
+                    />
+                  </div>
                 </div>
                 <p className="whitespace-pre-wrap">{n.text}</p>
               </li>
             ))}
           </ul>
         )}
-      </section>
+      </SectionCard>
     )
   },
 }

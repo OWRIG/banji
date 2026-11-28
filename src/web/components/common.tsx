@@ -1,36 +1,171 @@
 import type { UseQueryResult } from "@tanstack/react-query"
 import { cn } from "cn"
+import { SearchIcon, XIcon } from "lucide-react"
 import type { ReactNode } from "react"
+import { Button } from "@/web/components/ui/button"
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/web/components/ui/card"
+import { EmptyContent, EmptyDescription, EmptyHeader, Empty as EmptyRoot } from "@/web/components/ui/empty"
+import { Input } from "@/web/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/web/components/ui/select"
+import { Skeleton } from "@/web/components/ui/skeleton"
+import { ToggleGroup, ToggleGroupItem } from "@/web/components/ui/toggle-group"
 import { useCurrentClass } from "@/web/lib/class"
 
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="mb-3 flex flex-wrap items-end gap-2.5 border-b pb-2.5">
-      <div className="min-w-0 basis-full sm:flex-1">
-        <h1 className="text-xl font-semibold tracking-tight text-foreground">{title}</h1>
-        {subtitle && <p className="mt-0.5 text-sm text-muted-foreground">{subtitle}</p>}
+    <div className="mb-5 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:items-start sm:justify-between">
+      <div className="min-w-0">
+        <h1 className="wrap-anywhere text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>
+        {subtitle && <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>}
       </div>
-      {actions && <div className="no-print flex flex-wrap gap-1.5">{actions}</div>}
+      {actions && <div className="no-print flex min-w-0 flex-wrap items-center gap-2 sm:justify-end">{actions}</div>}
+    </div>
+  )
+}
+
+export function SectionCard({
+  title,
+  description,
+  actions,
+  children,
+  className,
+}: {
+  title: ReactNode
+  description?: ReactNode
+  actions?: ReactNode
+  children: ReactNode
+  className?: string
+}) {
+  return (
+    <Card className={cn("min-w-0", className)}>
+      <CardHeader>
+        <CardTitle>
+          <h2>{title}</h2>
+        </CardTitle>
+        {description && <CardDescription>{description}</CardDescription>}
+        {actions && <CardAction className="no-print">{actions}</CardAction>}
+      </CardHeader>
+      <CardContent>{children}</CardContent>
+    </Card>
+  )
+}
+
+export function StudentSearch({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return (
+    <div className="relative w-48 max-w-full">
+      <SearchIcon
+        className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
+        aria-hidden
+      />
+      <Input
+        type="search"
+        aria-label="搜索姓名或学号"
+        placeholder="搜索姓名/学号"
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        className="pr-9 pl-8 max-md:h-10 [&::-webkit-search-cancel-button]:appearance-none"
+      />
+      {value && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          aria-label="清空搜索"
+          onClick={() => onChange("")}
+          className="absolute inset-y-0 right-0 h-full"
+        >
+          <XIcon aria-hidden />
+        </Button>
+      )}
     </div>
   )
 }
 
 export function Empty({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
-    <div className="flex flex-col items-center gap-3 rounded-md border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
-      <div>{children}</div>
-      {action && <div className="no-print flex flex-wrap justify-center gap-2">{action}</div>}
-    </div>
+    <EmptyRoot className="border py-8 md:p-8">
+      <EmptyHeader>
+        <EmptyDescription>{children}</EmptyDescription>
+      </EmptyHeader>
+      {action && <EmptyContent className="no-print">{action}</EmptyContent>}
+    </EmptyRoot>
   )
 }
 
 /** 列表三种状态：加载中、出错、有数据 */
 export function QueryState<T>({ query, children }: { query: UseQueryResult<T>; children: (data: T) => ReactNode }) {
-  if (query.isLoading) return <p className="text-sm text-muted-foreground">加载中…</p>
-  if (query.isError) return <p className="text-sm text-destructive">加载失败：{query.error.message}</p>
+  if (query.isLoading)
+    return (
+      <div role="status" className="space-y-2">
+        <span className="sr-only">加载中…</span>
+        <Skeleton className="h-8 w-full" />
+        <Skeleton className="h-8 w-3/4" />
+      </div>
+    )
+  if (query.isError)
+    return (
+      <p role="alert" className="text-sm text-muted-foreground">
+        加载失败：{query.error.message}
+      </p>
+    )
   if (query.data === undefined) return null
   return <>{children(query.data)}</>
+}
+
+export function ChoiceGroup<V extends string>({
+  label,
+  value,
+  options,
+  onChange,
+  className,
+}: {
+  label: string
+  value: V
+  options: readonly { value: V; label: ReactNode }[]
+  onChange: (value: V) => void
+  className?: string
+}) {
+  return (
+    <div className={cn("max-w-full overflow-x-auto p-1 -m-1", className)}>
+      <ToggleGroup
+        type="single"
+        aria-label={label}
+        value={value}
+        variant="outline"
+        spacing={0}
+        onValueChange={(v) => {
+          const option = options.find((option) => option.value === v)
+          if (option) onChange(option.value)
+        }}
+      >
+        {options.map((option) => (
+          <ToggleGroupItem
+            key={option.value}
+            value={option.value}
+            className="whitespace-nowrap px-3 max-md:min-h-10 data-on:bg-accent data-on:text-accent-foreground"
+          >
+            {option.label}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+    </div>
+  )
+}
+
+const directions = [
+  { value: "deduct", label: "扣分" },
+  { value: "add", label: "加分" },
+] as const
+
+export function PointDirection({ value, onChange }: { value: -1 | 1; onChange: (value: -1 | 1) => void }) {
+  return (
+    <ChoiceGroup
+      label="记分方式"
+      value={value < 0 ? "deduct" : "add"}
+      options={directions}
+      onChange={(next) => onChange(next === "deduct" ? -1 : 1)}
+    />
+  )
 }
 
 /** 班级切换：所有按班查看的页面共用，选择会被记住 */
@@ -51,51 +186,30 @@ export function ClassTabs({
   }
   if (classes.length < 2 && !allowAll) return null
   return (
-    <div className="no-print mb-3 inline-flex max-w-full overflow-x-auto rounded-md border bg-card p-0.5 text-sm">
-      {allowAll && (
-        <button
-          type="button"
-          onClick={() => pick(null)}
-          className={cn(
-            "shrink-0 whitespace-nowrap rounded px-3 py-1.5 text-muted-foreground transition-colors hover:text-foreground md:px-2.5 md:py-0.5",
-            selected === null && "bg-muted font-medium text-foreground",
-          )}
-        >
-          全部
-        </button>
-      )}
-      {classes.map((c) => (
-        <button
-          key={c.code}
-          type="button"
-          onClick={() => pick(c.code)}
-          className={cn(
-            "shrink-0 whitespace-nowrap rounded px-3 py-1.5 text-muted-foreground transition-colors hover:text-foreground md:px-2.5 md:py-0.5",
-            selected === c.code && "bg-muted font-medium text-foreground",
-          )}
-        >
-          {c.name}
-        </button>
-      ))}
+    <div className="no-print mb-4">
+      <ChoiceGroup
+        label="班级"
+        value={selected ?? NONE}
+        options={[
+          ...(allowAll ? [{ value: NONE, label: "全部" }] : []),
+          ...classes.map((c) => ({ value: c.code, label: c.name })),
+        ]}
+        onChange={(code) => pick(code === NONE ? null : code)}
+      />
     </div>
   )
 }
 
-export function Stat({ label, value, tone }: { label: string; value: ReactNode; tone?: "good" | "bad" | "brand" }) {
+export function Stat({ label, value, warning }: { label: string; value: ReactNode; warning?: boolean }) {
   return (
-    <div className="inline-flex items-baseline gap-2 rounded-md border bg-card px-2.5 py-1.5">
-      <span className="text-xs text-muted-foreground">{label}</span>
-      <span
-        className={cn(
-          "text-base font-semibold tracking-tight tabular-nums",
-          tone === "good" && "text-success",
-          tone === "bad" && "text-destructive",
-          tone === "brand" && "text-brand",
-        )}
-      >
+    <Card size="sm" className="gap-1">
+      <CardHeader>
+        <CardDescription className="text-xs whitespace-nowrap">{label}</CardDescription>
+      </CardHeader>
+      <CardContent className={cn("text-lg font-semibold tracking-tight tabular-nums", warning && "text-warning")}>
         {value}
-      </span>
-    </div>
+      </CardContent>
+    </Card>
   )
 }
 
@@ -121,16 +235,18 @@ export function Picker({
   options,
   label,
   className,
+  id,
 }: {
   value: string
   onChange: (value: string) => void
   options: { value: string; label: string }[]
   label: string
   className?: string
+  id?: string
 }) {
   return (
     <Select value={value === "" ? NONE : value} onValueChange={(v) => onChange(v === NONE ? "" : v)}>
-      <SelectTrigger size="sm" aria-label={label} className={cn("bg-card", className)}>
+      <SelectTrigger id={id} aria-label={label} className={cn("max-w-full max-md:min-h-10", className)}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent position="popper" align="start">

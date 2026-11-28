@@ -1,11 +1,11 @@
-import { cn } from "cn"
 import { useState } from "react"
-import { Delta, Empty, QueryState } from "@/web/components/common"
+import { ActionMenu } from "@/web/components/action-menu"
+import { Delta, Empty, PointDirection, QueryState } from "@/web/components/common"
 import { useDangerOp } from "@/web/components/danger"
 import { Button } from "@/web/components/ui/button"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/web/components/ui/dialog"
+import { Field, FieldLabel } from "@/web/components/ui/field"
 import { Input } from "@/web/components/ui/input"
-import { Label } from "@/web/components/ui/label"
 import { useOp, useOpMutation } from "@/web/lib/ops"
 
 export function RuleManager({ defaultDirection = -1 }: { defaultDirection?: -1 | 1 }) {
@@ -47,7 +47,7 @@ export function RuleManager({ defaultDirection = -1 }: { defaultDirection?: -1 |
       }}
     >
       <DialogTrigger asChild>
-        <Button size="xs" variant="outline" className="h-8 px-2.5 md:h-7">
+        <Button variant="outline" className="max-md:min-h-10">
           管理常用原因
         </Button>
       </DialogTrigger>
@@ -81,17 +81,12 @@ export function RuleManager({ defaultDirection = -1 }: { defaultDirection?: -1 |
                           {r.name}
                           {!r.enabled && <span className="ml-1.5 text-xs text-muted-foreground">已停用</span>}
                         </span>
-                        <Button size="xs" variant="ghost" onClick={() => startEdit(r)}>
-                          编辑
-                        </Button>
-                        <Button
-                          size="xs"
-                          variant="ghost"
-                          className="text-muted-foreground hover:text-destructive"
-                          onClick={() => void remove.start({ id: r.id })}
-                        >
-                          删除
-                        </Button>
+                        <ActionMenu
+                          iconOnly
+                          label={`${r.name}的操作`}
+                          items={[{ label: "编辑", onSelect: () => startEdit(r) }]}
+                          danger={{ label: "删除", onSelect: () => void remove.start({ id: r.id }) }}
+                        />
                       </div>
                     ))}
                   </div>
@@ -116,9 +111,10 @@ export function RuleManager({ defaultDirection = -1 }: { defaultDirection?: -1 |
                     <div className="text-xs font-medium text-muted-foreground">
                       {selected ? "修改常用原因" : "新增常用原因"}
                     </div>
-                    <Label className="grid gap-1.5">
-                      原因名称
+                    <Field className="gap-2">
+                      <FieldLabel htmlFor="rule-name">原因名称</FieldLabel>
                       <Input
+                        id="rule-name"
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         placeholder={direction < 0 ? "例如 未交作业" : "例如 课堂表现好"}
@@ -126,40 +122,16 @@ export function RuleManager({ defaultDirection = -1 }: { defaultDirection?: -1 |
                         autoFocus
                         required
                       />
-                    </Label>
+                    </Field>
                     <div className="flex flex-wrap items-end gap-3">
                       <div className="space-y-1.5">
                         <span className="block text-sm font-medium">类型</span>
-                        <div className="inline-flex rounded-md border bg-card p-0.5">
-                          <button
-                            type="button"
-                            aria-pressed={direction === -1}
-                            onClick={() => setDirection(-1)}
-                            className={cn(
-                              "rounded px-3 py-1 text-xs font-medium transition-colors",
-                              direction === -1
-                                ? "bg-destructive text-white"
-                                : "text-muted-foreground hover:text-foreground",
-                            )}
-                          >
-                            扣分
-                          </button>
-                          <button
-                            type="button"
-                            aria-pressed={direction === 1}
-                            onClick={() => setDirection(1)}
-                            className={cn(
-                              "rounded px-3 py-1 text-xs font-medium transition-colors",
-                              direction === 1 ? "bg-success text-white" : "text-muted-foreground hover:text-foreground",
-                            )}
-                          >
-                            加分
-                          </button>
-                        </div>
+                        <PointDirection value={direction} onChange={setDirection} />
                       </div>
-                      <Label className="grid w-24 gap-1.5">
-                        分值
+                      <Field className="w-24 gap-2">
+                        <FieldLabel htmlFor="rule-points">分值</FieldLabel>
                         <Input
+                          id="rule-points"
                           type="number"
                           min={1}
                           max={100}
@@ -168,7 +140,7 @@ export function RuleManager({ defaultDirection = -1 }: { defaultDirection?: -1 |
                           className="h-8 tabular-nums"
                           required
                         />
-                      </Label>
+                      </Field>
                     </div>
                     <div className="flex gap-2 pt-1">
                       <Button size="sm" type="submit" disabled={!canSave}>

@@ -2,8 +2,9 @@ import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import type { OpData } from "@/server/registry"
 import { fmt, pct } from "@/shared/format"
-import { Empty } from "@/web/components/common"
+import { Empty, SectionCard } from "@/web/components/common"
 import { Button } from "@/web/components/ui/button"
+import { Card } from "@/web/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/web/components/ui/table"
 import { useOp } from "@/web/lib/ops"
 import type { WebModule } from "@/web/modules"
@@ -34,8 +35,7 @@ export const examsWeb: WebModule = {
     if (!history) return null
     const taken = history.filter((h) => h.score != null)
     return (
-      <section>
-        <h2 className="mb-2 font-semibold">考试成绩</h2>
+      <SectionCard title="考试成绩">
         {history.length === 0 ? (
           <Empty
             action={
@@ -75,7 +75,7 @@ export const examsWeb: WebModule = {
             <HistoryTable history={history} />
           </>
         )}
-      </section>
+      </SectionCard>
     )
   },
 }
@@ -83,7 +83,7 @@ export const examsWeb: WebModule = {
 function HistoryTable({ history }: { history: History }) {
   const rows = [...history].reverse()
   return (
-    <div className="rounded-md border bg-card">
+    <Card className="min-w-0 py-0">
       <Table className="min-w-[34rem] tabular-nums">
         <TableHeader>
           <TableRow>
@@ -107,7 +107,7 @@ function HistoryTable({ history }: { history: History }) {
                   <Link
                     to="/exams/$id"
                     params={{ id: String(h.examId) }}
-                    className="font-medium text-brand underline-offset-2 hover:underline"
+                    className="font-medium underline-offset-4 hover:underline"
                   >
                     {h.title}
                   </Link>
@@ -146,7 +146,7 @@ function HistoryTable({ history }: { history: History }) {
           })}
         </TableBody>
       </Table>
-    </div>
+    </Card>
   )
 }
 

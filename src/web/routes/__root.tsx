@@ -1,9 +1,46 @@
 import { useQueryClient } from "@tanstack/react-query"
 import { createRootRoute, Link, Navigate, Outlet, useLocation } from "@tanstack/react-router"
-import { useEffect } from "react"
+import {
+  BookOpen,
+  ClipboardCheck,
+  ClipboardList,
+  GraduationCap,
+  LayoutDashboard,
+  LogOut,
+  Settings,
+  Star,
+  Users,
+} from "lucide-react"
+import { type CSSProperties, useEffect } from "react"
 import { Empty } from "@/web/components/common"
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbLink,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/web/components/ui/breadcrumb"
 import { Button } from "@/web/components/ui/button"
+import { Separator } from "@/web/components/ui/separator"
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarTrigger,
+  useSidebar,
+} from "@/web/components/ui/sidebar"
 import { Toaster } from "@/web/components/ui/sonner"
+import { TooltipProvider } from "@/web/components/ui/tooltip"
 import { authClient } from "@/web/lib/auth-client"
 import { useOp } from "@/web/lib/ops"
 import { webModules } from "@/web/modules"
@@ -34,7 +71,133 @@ const auxNav = [
   { to: "/guide", label: "使用说明" },
 ] as const
 
-// 整个应用的外框：没登录时只显示登录页；登录后电脑上是左侧导航，手机上是顶部横向导航。
+const navIcons = {
+  "/": LayoutDashboard,
+  "/checks": ClipboardCheck,
+  "/pending": ClipboardList,
+  "/exams": GraduationCap,
+  "/points": Star,
+  "/students": Users,
+  "/settings": Settings,
+  "/guide": BookOpen,
+}
+
+type NavItem = NonNullable<(typeof webModules)[number]["nav"]>[number]
+
+function isCurrent(pathname: string, to: string | undefined) {
+  return pathname === to || (to !== "/" && pathname.startsWith(`${to}/`))
+}
+
+function NavGroup({ label, items, pathname }: { label: string; items: readonly NavItem[]; pathname: string }) {
+  const { setOpenMobile } = useSidebar()
+  return (
+    <SidebarGroup>
+      <SidebarGroupLabel>{label}</SidebarGroupLabel>
+      <SidebarGroupContent>
+        <SidebarMenu>
+          {items.map((item) => {
+            const Icon = navIcons[item.to as keyof typeof navIcons]
+            return (
+              <SidebarMenuItem key={item.to}>
+                <SidebarMenuButton
+                  asChild
+                  isActive={isCurrent(pathname, item.to)}
+                  tooltip={item.label}
+                  className="max-md:min-h-11 data-active:bg-sidebar-primary/10 data-active:text-sidebar-primary"
+                >
+                  <Link to={item.to} activeOptions={{ exact: item.to === "/" }} onClick={() => setOpenMobile(false)}>
+                    {Icon && <Icon aria-hidden />}
+                    <span>{item.label}</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            )
+          })}
+        </SidebarMenu>
+      </SidebarGroupContent>
+    </SidebarGroup>
+  )
+}
+
+function WorkspaceSidebar({
+  appName,
+  primaryNav,
+  pathname,
+  signOut,
+}: {
+  appName: string
+  primaryNav: NavItem[]
+  pathname: string
+  signOut: () => Promise<void>
+}) {
+  const { setOpenMobile } = useSidebar()
+  return (
+    <Sidebar variant="inset" collapsible="icon" className="no-print">
+      <SidebarHeader>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton asChild size="lg" tooltip={appName} className="group-data-[collapsible=icon]:p-0!">
+              <Link to="/" onClick={() => setOpenMobile(false)}>
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-sidebar-foreground text-sidebar">
+                  <GraduationCap className="size-4" aria-hidden />
+                </span>
+                <span className="truncate font-semibold">{appName}</span>
+              </Link>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarHeader>
+      <SidebarContent>
+        <nav aria-label="主导航">
+          <NavGroup label="教学" items={primaryNav} pathname={pathname} />
+          <NavGroup label="工作台" items={auxNav} pathname={pathname} />
+        </nav>
+      </SidebarContent>
+      <SidebarFooter>
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton tooltip="退出登录" className="max-md:min-h-11" onClick={signOut}>
+              <LogOut aria-hidden />
+              <span>退出登录</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      </SidebarFooter>
+    </Sidebar>
+  )
+}
+
+function SiteHeader({ current, pathname, appName }: { current?: NavItem; pathname: string; appName: string }) {
+  const detail = pathname !== current?.to && current?.to !== undefined
+  const detailLabel = current?.to === "/students" ? "档案详情" : "记录详情"
+  return (
+    <header className="no-print flex h-12 shrink-0 items-center gap-2 border-b px-4 md:px-6">
+      <SidebarTrigger className="-ml-2 size-10 md:size-8" aria-label="切换侧栏" />
+      <Separator
+        orientation="vertical"
+        className="mr-2 data-[orientation=vertical]:h-4 data-[orientation=vertical]:self-center"
+      />
+      <Breadcrumb>
+        <BreadcrumbList>
+          {detail && (
+            <>
+              <BreadcrumbItem>
+                <BreadcrumbLink asChild>
+                  <Link to={current.to}>{current.label}</Link>
+                </BreadcrumbLink>
+              </BreadcrumbItem>
+              <BreadcrumbSeparator />
+            </>
+          )}
+          <BreadcrumbItem>
+            <BreadcrumbPage>{detail ? detailLabel : (current?.label ?? appName)}</BreadcrumbPage>
+          </BreadcrumbItem>
+        </BreadcrumbList>
+      </Breadcrumb>
+    </header>
+  )
+}
+
 function RootLayout() {
   const { data: session, isPending } = authClient.useSession()
   const pathname = useLocation({ select: (location) => location.pathname })
@@ -52,7 +215,7 @@ function RootLayout() {
       localStorage.setItem(`banji.start.${teacher}${pathname}`, "true")
     }
   }, [pathname, teacher])
-  const primaryNav = [
+  const primaryNav: NavItem[] = [
     { to: "/", label: "今日" },
     ...webModules.filter((m) => enabled.has(m.id)).flatMap((m) => m.nav ?? []),
     ...dailyCoreNav,
@@ -75,59 +238,19 @@ function RootLayout() {
     queryClient.clear() // 清掉上一个用户的数据缓存
   }
 
-  const navLinkClass =
-    "inline-flex min-h-9 shrink-0 items-center whitespace-nowrap rounded-md border border-transparent px-3 py-1.5 text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground [&.active]:border-border [&.active]:bg-card [&.active]:font-medium [&.active]:text-foreground md:min-h-0 md:px-2.5"
-
+  const current = [...primaryNav, ...auxNav].find((item) => isCurrent(pathname, item.to))
   return (
-    <div className="min-h-screen md:flex">
-      <aside className="no-print border-b bg-sidebar md:fixed md:inset-y-0 md:flex md:w-44 md:flex-col md:border-r md:border-b-0">
-        <div className="flex h-12 items-center gap-2 px-4 md:h-14 md:px-5">
-          <Link to="/" className="inline-flex items-center gap-2">
-            <span className="size-2 rotate-45 bg-brand" aria-hidden />
-            <span className="text-sm font-semibold tracking-tight text-foreground">{appName}</span>
-          </Link>
-          <button
-            type="button"
-            onClick={signOut}
-            className="ml-auto -mr-2 rounded px-2 py-1.5 text-xs text-muted-foreground hover:text-foreground md:hidden"
-          >
-            退出
-          </button>
-        </div>
-        <nav
-          aria-label="主导航"
-          className="flex items-center gap-1 overflow-x-auto px-3 pb-2 text-sm md:flex-col md:items-stretch md:gap-0.5 md:overflow-visible md:px-3 md:pt-2 md:pb-0"
-        >
-          {primaryNav.map((item) => (
-            <Link
-              key={String(item.to)}
-              to={item.to}
-              activeOptions={{ exact: item.to === "/" }}
-              className={navLinkClass}
-            >
-              {item.label}
-            </Link>
-          ))}
-          <div className="mx-1 h-4 w-px shrink-0 bg-border md:mx-0 md:my-2 md:h-px md:w-auto" aria-hidden />
-          {auxNav.map((item) => (
-            <Link key={String(item.to)} to={item.to} className={navLinkClass}>
-              {item.label}
-            </Link>
-          ))}
-        </nav>
-        <div className="mt-auto hidden border-t px-5 py-4 text-xs text-muted-foreground md:block">
-          <div className="truncate font-medium text-foreground">{session.user.name}</div>
-          <button type="button" onClick={signOut} className="mt-1.5 hover:text-foreground hover:underline">
-            退出登录
-          </button>
-        </div>
-      </aside>
-      <div className="min-w-0 flex-1 md:ml-44 print:ml-0">
-        <main className="mx-auto min-h-screen w-full max-w-screen-2xl px-4 py-4 md:px-6 md:py-5 print:m-0 print:max-w-none print:border-0 print:p-0">
-          <Outlet />
-        </main>
-      </div>
+    <TooltipProvider>
+      <SidebarProvider style={{ "--sidebar-width": "14rem" } as CSSProperties}>
+        <WorkspaceSidebar appName={appName} primaryNav={primaryNav} pathname={pathname} signOut={signOut} />
+        <SidebarInset className="min-w-0 print:m-0! print:rounded-none print:shadow-none">
+          <SiteHeader current={current} pathname={pathname} appName={appName} />
+          <div className="mx-auto w-full min-w-0 max-w-screen-2xl px-4 py-5 lg:px-6 lg:py-6 print:max-w-none print:p-0">
+            <Outlet />
+          </div>
+        </SidebarInset>
+      </SidebarProvider>
       <Toaster position="top-center" />
-    </div>
+    </TooltipProvider>
   )
 }

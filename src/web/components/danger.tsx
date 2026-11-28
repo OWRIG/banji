@@ -2,15 +2,16 @@ import { useQueryClient } from "@tanstack/react-query"
 import { type ReactNode, useState } from "react"
 import { toast } from "sonner"
 import type { OpData, OpInput, OpName } from "@/server/registry"
-import { Button } from "@/web/components/ui/button"
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/web/components/ui/dialog"
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/web/components/ui/alert-dialog"
+import { Button } from "@/web/components/ui/button"
 import { callOp, useUndo } from "@/web/lib/ops"
 
 // 危险操作（删除、导入覆盖）：先调用一次拿到预览，弹窗让老师确认，再带确认码真正执行。
@@ -58,23 +59,23 @@ export function useDangerOp<N extends OpName>(
   }
 
   const dialog = (
-    <Dialog open={!!state} onOpenChange={(open) => !open && setState(null)}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{opts.title}</DialogTitle>
-          <DialogDescription>请确认下面的内容。确认后仍然可以在「数据与设置 → 操作记录」里撤销。</DialogDescription>
-        </DialogHeader>
+    <AlertDialog open={!!state} onOpenChange={(open) => !open && !busy && setState(null)}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>{opts.title}</AlertDialogTitle>
+          <AlertDialogDescription>
+            请确认下面的内容。确认后仍然可以在「数据与设置 → 操作记录」里撤销。
+          </AlertDialogDescription>
+        </AlertDialogHeader>
         <div className="max-h-[50vh] overflow-auto text-sm">{state && opts.describe(state.preview)}</div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => setState(null)}>
-            取消
-          </Button>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={busy}>取消</AlertDialogCancel>
           <Button variant="destructive" onClick={confirm} disabled={busy}>
             {busy ? "处理中…" : (opts.confirmLabel ?? "确认")}
           </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   )
 
   return { start, dialog }

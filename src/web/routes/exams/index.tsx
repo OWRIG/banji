@@ -6,8 +6,10 @@ import { draftOf, ExamSubjectFields, type SubjectDraft } from "@/modules/exams/s
 import { fmt, pct, today } from "@/shared/format"
 import { ClassTabs, Empty, PageHeader, QueryState } from "@/web/components/common"
 import { Button } from "@/web/components/ui/button"
+import { Card } from "@/web/components/ui/card"
 import { Checkbox } from "@/web/components/ui/checkbox"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/web/components/ui/dialog"
+import { Field, FieldLabel } from "@/web/components/ui/field"
 import { Input } from "@/web/components/ui/input"
 import { Label } from "@/web/components/ui/label"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/web/components/ui/table"
@@ -69,7 +71,7 @@ function ExamsPage() {
                     这个班还没有考试记录，新建考试后可以录入各科成绩并查看分析。
                   </Empty>
                 ) : (
-                  <div className="rounded-md border bg-card">
+                  <Card className="min-w-0 py-0">
                     <Table className="min-w-[38rem]">
                       <TableHeader>
                         <TableRow>
@@ -95,7 +97,7 @@ function ExamsPage() {
                                 to="/exams/$id"
                                 params={{ id: String(e.id) }}
                                 onClick={(ev) => ev.stopPropagation()}
-                                className="text-brand underline-offset-2 hover:underline"
+                                className="underline-offset-4 hover:underline"
                               >
                                 {e.title}
                               </Link>
@@ -118,7 +120,7 @@ function ExamsPage() {
                         ))}
                       </TableBody>
                     </Table>
-                  </div>
+                  </Card>
                 )
               }
             </QueryState>
@@ -206,24 +208,24 @@ function NewExamDialog(props: {
           <DialogTitle>新建考试</DialogTitle>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-4">
-          <Field label="类型">
+          <ExamField label="类型">
             <div className="flex flex-wrap gap-1.5">
               {(Object.keys(examTypes) as ExamType[]).map((k) => (
                 <Button
                   key={k}
                   type="button"
                   size="sm"
-                  variant={type === k ? "default" : "outline"}
+                  variant={type === k ? "secondary" : "outline"}
                   onClick={() => setType(k)}
                 >
                   {examTypes[k]}
                 </Button>
               ))}
             </div>
-          </Field>
+          </ExamField>
 
           <div className="grid gap-3 sm:grid-cols-[1fr_11rem]">
-            <Field label="名称" htmlFor="title">
+            <ExamField label="名称" htmlFor="title">
               <Input
                 id="title"
                 value={title}
@@ -232,13 +234,13 @@ function NewExamDialog(props: {
                 required
                 autoFocus
               />
-            </Field>
-            <Field label="日期（可空）" htmlFor="date">
+            </ExamField>
+            <ExamField label="日期（可空）" htmlFor="date">
               <Input id="date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-            </Field>
+            </ExamField>
           </div>
 
-          <Field label="班级" hint={`已选 ${classList.length} 个班（同一张卷子可多选，之后能做班级对比）`}>
+          <ExamField label="班级" hint={`已选 ${classList.length} 个班（同一张卷子可多选，之后能做班级对比）`}>
             <div className="flex flex-wrap gap-4 text-sm">
               {classes.map((c) => (
                 <Label key={c.code} className="font-normal">
@@ -252,9 +254,9 @@ function NewExamDialog(props: {
                 </Label>
               ))}
             </div>
-          </Field>
+          </ExamField>
 
-          <Field
+          <ExamField
             label="科目"
             extra={
               <div className="flex flex-wrap gap-1.5">
@@ -274,7 +276,7 @@ function NewExamDialog(props: {
             }
           >
             <ExamSubjectFields subjects={subjects} setSubjects={setSubjects} />
-          </Field>
+          </ExamField>
 
           <DialogFooter>
             <Button type="button" variant="ghost" onClick={() => props.onOpenChange(false)}>
@@ -291,7 +293,7 @@ function NewExamDialog(props: {
 }
 
 /** 表单里的一项：标题（可带说明、右侧附加内容）+ 内容 */
-function Field({
+function ExamField({
   label,
   htmlFor,
   hint,
@@ -305,15 +307,13 @@ function Field({
   children: ReactNode
 }) {
   return (
-    <div className="space-y-1.5">
+    <Field className="gap-2">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Label htmlFor={htmlFor} className="text-sm font-medium">
-          {label}
-        </Label>
+        <FieldLabel htmlFor={htmlFor}>{label}</FieldLabel>
         {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
         {extra && <div className="ml-auto">{extra}</div>}
       </div>
       {children}
-    </div>
+    </Field>
   )
 }

@@ -18,7 +18,7 @@ function StudentPage() {
           <div>
             <Link
               to="/students"
-              className="no-print mb-1.5 inline-flex items-center text-xs text-muted-foreground hover:text-brand hover:underline"
+              className="no-print mb-1.5 inline-flex items-center text-xs text-muted-foreground hover:text-foreground hover:underline"
             >
               ← 学生档案
             </Link>

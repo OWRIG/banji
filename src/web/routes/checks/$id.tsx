@@ -18,10 +18,12 @@ import {
 import type { OpData } from "@/server/registry"
 import { fmt, pct } from "@/shared/format"
 import { ActionMenu } from "@/web/components/action-menu"
-import { Empty, PageHeader, QueryState, Stat } from "@/web/components/common"
+import { ChoiceGroup, Empty, PageHeader, QueryState, Stat } from "@/web/components/common"
 import { useDangerOp } from "@/web/components/danger"
 import { EntrySaveStatus } from "@/web/components/entry-save-status"
+import { Badge } from "@/web/components/ui/badge"
 import { Button } from "@/web/components/ui/button"
+import { Card } from "@/web/components/ui/card"
 import { Checkbox } from "@/web/components/ui/checkbox"
 import {
   Dialog,
@@ -32,6 +34,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/web/components/ui/dialog"
+import { Field, FieldLabel } from "@/web/components/ui/field"
 import { Input } from "@/web/components/ui/input"
 import { Label } from "@/web/components/ui/label"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/web/components/ui/table"
@@ -187,7 +190,7 @@ function CheckEditor({ detail }: { detail: Detail }) {
     <div>
       <Link
         to="/checks"
-        className="no-print mb-1.5 inline-flex items-center text-xs text-muted-foreground hover:text-brand hover:underline"
+        className="no-print mb-2 inline-flex min-h-8 items-center text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
       >
         ← 默写过关
       </Link>
@@ -228,14 +231,14 @@ function CheckEditor({ detail }: { detail: Detail }) {
       <div className="mb-2.5 flex flex-wrap gap-2">
         {isReciteMark && view === "tick" ? (
           <>
-            <Stat label="已背" value={`${doneCount}/${rows.length}`} tone="good" />
+            <Stat label="已背" value={`${doneCount}/${rows.length}`} />
             <Stat label="未登记" value={unrecordedCount} />
             <Stat label="已录" value={`${stats.entered}/${rows.length}`} />
             {specialCount > 0 && <Stat label="特殊/分级" value={specialCount} />}
             {check.requirePass && (
               <>
-                <Stat label="达标率" value={pct(stats.passRate)} tone="brand" />
-                <Stat label="未达标" value={stats.failed} tone={stats.failed ? "bad" : undefined} />
+                <Stat label="达标率" value={pct(stats.passRate)} />
+                <Stat label="未达标" value={stats.failed} warning={stats.failed > 0} />
               </>
             )}
             {stats.leave > 0 && <Stat label="请假" value={stats.leave} />}
@@ -245,74 +248,30 @@ function CheckEditor({ detail }: { detail: Detail }) {
             <Stat label="已录" value={`${stats.entered}/${rows.length}`} />
             {check.requirePass && (
               <>
-                <Stat label="达标率" value={pct(stats.passRate)} tone="brand" />
-                <Stat label="未达标" value={stats.failed} tone={stats.failed ? "bad" : undefined} />
+                <Stat label="达标率" value={pct(stats.passRate)} />
+                <Stat label="未达标" value={stats.failed} warning={stats.failed > 0} />
               </>
             )}
-            {!check.requirePass && !isMark && <Stat label="平均分" value={fmt(stats.avg) || "—"} tone="brand" />}
+            {!check.requirePass && !isMark && <Stat label="平均分" value={fmt(stats.avg) || "—"} />}
             {check.mode === "level" &&
               [...levels].reverse().map((l) => <Stat key={l} label={marks[l]} value={stats.levels[l] ?? 0} />)}
             <Stat label="请假" value={stats.leave} />
-            {!isMark && <Stat label="满分" value={stats.full} tone="good" />}
+            {!isMark && <Stat label="满分" value={stats.full} />}
           </>
         )}
       </div>
 
       <div className="no-print mb-2.5 flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex gap-0.5 rounded-md border bg-card p-0.5">
-          {isReciteMark ? (
-            <>
-              <Button
-                size="sm"
-                variant={view === "tick" ? "secondary" : "ghost"}
-                aria-pressed={view === "tick"}
-                className="md:h-7 md:px-2.5 md:text-xs"
-                onClick={() => setView("tick")}
-              >
-                勾选背书
-              </Button>
-              <Button
-                size="sm"
-                variant={view === "entry" ? "secondary" : "ghost"}
-                aria-pressed={view === "entry"}
-                className="md:h-7 md:px-2.5 md:text-xs"
-                onClick={() => setView("entry")}
-              >
-                详细登记
-              </Button>
-              <Button
-                size="sm"
-                variant={view === "overview" ? "secondary" : "ghost"}
-                aria-pressed={view === "overview"}
-                className="md:h-7 md:px-2.5 md:text-xs"
-                onClick={() => setView("overview")}
-              >
-                整班总览
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button
-                size="sm"
-                variant={view === "entry" ? "secondary" : "ghost"}
-                aria-pressed={view === "entry"}
-                className="md:h-7 md:px-2.5 md:text-xs"
-                onClick={() => setView("entry")}
-              >
-                录入成绩
-              </Button>
-              <Button
-                size="sm"
-                variant={view === "overview" ? "secondary" : "ghost"}
-                aria-pressed={view === "overview"}
-                className="md:h-7 md:px-2.5 md:text-xs"
-                onClick={() => setView("overview")}
-              >
-                整班总览
-              </Button>
-            </>
-          )}
-        </div>
+        <ChoiceGroup
+          label="检查视图"
+          value={view}
+          options={[
+            ...(isReciteMark ? [{ value: "tick" as const, label: "勾选背书" }] : []),
+            { value: "entry", label: isReciteMark ? "详细登记" : "录入成绩" },
+            { value: "overview", label: "整班总览" },
+          ]}
+          onChange={setView}
+        />
         <p className="text-xs text-muted-foreground">
           {view === "overview"
             ? "按学号从上到下、从左到右排列，方便整班截图与打印。"
@@ -353,7 +312,7 @@ function CheckEditor({ detail }: { detail: Detail }) {
         </div>
       )}
       <div className={cn("no-print", view !== "entry" && "hidden")}>
-        <div className="rounded-md border bg-card">
+        <Card className="min-w-0 py-0">
           <Table>
             <TableHeader>
               <TableRow>
@@ -375,7 +334,7 @@ function CheckEditor({ detail }: { detail: Detail }) {
                       <Link
                         to="/students/$id"
                         params={{ id: String(r.student.id) }}
-                        className="text-brand underline-offset-2 hover:underline"
+                        className="underline-offset-4 hover:underline"
                       >
                         {r.student.name}
                       </Link>
@@ -387,9 +346,7 @@ function CheckEditor({ detail }: { detail: Detail }) {
                       )}
                     </TableCell>
                     {detail.previousCheck && (
-                      <TableCell
-                        className={cn("py-1 tabular-nums", r.previous?.status === "failed" && "text-destructive")}
-                      >
+                      <TableCell className={cn("py-1 tabular-nums", r.previous?.status === "failed" && "text-warning")}>
                         {display(r.previous)}
                       </TableCell>
                     )}
@@ -402,7 +359,7 @@ function CheckEditor({ detail }: { detail: Detail }) {
                               size="xs"
                               disabled={busy}
                               className="h-8 px-2.5 md:h-6 md:px-2"
-                              variant={r.result?.mark === m ? "default" : "outline"}
+                              variant={r.result?.mark === m ? "secondary" : "outline"}
                               onClick={() => quick(i, r.result?.mark === m ? "" : marks[m])}
                             >
                               {marks[m]}
@@ -476,7 +433,7 @@ function CheckEditor({ detail }: { detail: Detail }) {
               })}
             </TableBody>
           </Table>
-        </div>
+        </Card>
       </div>
     </div>
   )
@@ -522,23 +479,24 @@ function EditCheckDialog({ check }: { check: Detail["check"] }) {
             )
           }}
         >
-          <Label className="grid gap-1.5">
-            标题 / 检查内容
-            <Input name="title" defaultValue={check.title} maxLength={100} autoFocus required />
-          </Label>
-          <Label className="grid gap-1.5">
-            日期（可空）
-            <Input name="date" type="date" defaultValue={check.date ?? ""} />
-          </Label>
+          <Field className="gap-2">
+            <FieldLabel htmlFor="edit-check-title">标题 / 检查内容</FieldLabel>
+            <Input id="edit-check-title" name="title" defaultValue={check.title} maxLength={100} autoFocus required />
+          </Field>
+          <Field className="gap-2">
+            <FieldLabel htmlFor="edit-check-date">日期（可空）</FieldLabel>
+            <Input id="edit-check-date" name="date" type="date" defaultValue={check.date ?? ""} />
+          </Field>
           <Label>
             <Checkbox checked={requirePass} onCheckedChange={(checked) => setRequirePass(checked === true)} />
             判定过关
           </Label>
           {check.mode === "score" && (
             <div className="grid gap-3 sm:grid-cols-2">
-              <Label className="grid gap-1.5">
-                满分
+              <Field className="gap-2">
+                <FieldLabel htmlFor="edit-check-full">满分</FieldLabel>
                 <Input
+                  id="edit-check-full"
                   name="fullScore"
                   type="number"
                   min={0.01}
@@ -547,11 +505,12 @@ function EditCheckDialog({ check }: { check: Detail["check"] }) {
                   className="tabular-nums"
                   required
                 />
-              </Label>
+              </Field>
               {requirePass && (
-                <Label className="grid gap-1.5">
-                  过关线
+                <Field className="gap-2">
+                  <FieldLabel htmlFor="edit-check-pass">过关线</FieldLabel>
                   <Input
+                    id="edit-check-pass"
                     name="passLine"
                     type="number"
                     min={0}
@@ -560,7 +519,7 @@ function EditCheckDialog({ check }: { check: Detail["check"] }) {
                     className="tabular-nums"
                     required
                   />
-                </Label>
+                </Field>
               )}
             </div>
           )}
@@ -608,7 +567,7 @@ function ReciteChecklist({
             key={row.student.id}
             className={cn(
               "mb-0 flex min-h-10 break-inside-avoid items-center gap-2.5 border-x border-b bg-card px-2.5 py-1.5 text-sm font-normal transition-colors select-none first:border-t has-[:focus-visible]:bg-accent/50 md:min-h-8 md:py-1",
-              done ? "bg-success/5" : "hover:bg-muted/50",
+              done ? "bg-muted" : "hover:bg-muted/50",
               busy ? "cursor-wait opacity-60" : "cursor-pointer",
             )}
           >
@@ -625,7 +584,7 @@ function ReciteChecklist({
             <span className="min-w-0 flex-1 leading-snug font-medium break-words">{row.student.name}</span>
             {row.missingPoints < 0 && <span className="text-xs text-destructive">{fmt(row.missingPoints)} 分</span>}
             {done ? (
-              <span className="shrink-0 text-xs font-medium text-success">
+              <span className="shrink-0 text-xs font-medium">
                 ✓ 已背{row.result?.mark === "pass_retry" ? "（二次过）" : ""}
               </span>
             ) : hasOtherResult ? (
@@ -635,7 +594,7 @@ function ReciteChecklist({
                   row.result?.mark === "leave" || row.result?.mark === "exempt"
                     ? "bg-muted text-muted-foreground"
                     : requirePass && row.status === "failed" && !row.result?.clearedAt
-                      ? "bg-destructive/10 text-destructive"
+                      ? "bg-warning/10 text-warning"
                       : "bg-accent text-foreground",
                 )}
               >
@@ -666,7 +625,12 @@ function CheckOverview({ rows, requirePass }: { rows: Row[]; requirePass: boolea
         >
           <span className="w-14 shrink-0 text-xs text-muted-foreground tabular-nums">{row.student.studentNo}</span>
           <span className="min-w-0 flex-1 font-medium">{row.student.name}</span>
-          <span className={cn("shrink-0 font-semibold tabular-nums", row.status === "failed" && "text-destructive")}>
+          <span
+            className={cn(
+              "shrink-0 font-semibold tabular-nums",
+              row.status === "failed" && !row.result?.clearedAt && "text-warning",
+            )}
+          >
             {display(row.result) || "未录"}
           </span>
           {requirePass && <span className="text-xs text-muted-foreground">{statusText(row)}</span>}
@@ -684,14 +648,14 @@ function statusText(r: Row) {
 }
 
 function StatusCell({ row, onClear }: { row: Row; onClear: () => void }) {
-  if (row.status === "passed") return <span className="text-success">✓ 达标</span>
+  if (row.status === "passed") return <Badge variant="secondary">达标</Badge>
   if (row.status === "leave") return <span className="text-muted-foreground">请假</span>
   if (row.status === "failed") {
     if (row.result?.clearedAt)
       return <span className="text-muted-foreground">✓ 已补过 {row.result.clearedAt.slice(5)}</span>
     return (
       <span className="flex items-center gap-2">
-        <span className="text-destructive">✕ 待过关</span>
+        <Badge variant="warning">待过关</Badge>
         <Button size="xs" variant="outline" className="no-print h-7 px-2.5 md:h-6 md:px-2" onClick={onClear}>
           已过关
         </Button>

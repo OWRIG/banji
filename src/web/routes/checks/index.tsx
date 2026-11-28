@@ -1,14 +1,17 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
-import { cn } from "cn"
 import { type FormEvent, useEffect, useState } from "react"
 import { toast } from "sonner"
 import { z } from "zod"
 import { type CheckKind, type CheckMode, checkKinds, checkModes, defaultMode } from "@/modules/checks/shared"
 import { pct, today } from "@/shared/format"
-import { ClassTabs, Empty, PageHeader, QueryState } from "@/web/components/common"
+import { ActionMenu } from "@/web/components/action-menu"
+import { ChoiceGroup, ClassTabs, Empty, PageHeader, QueryState } from "@/web/components/common"
+import { Badge } from "@/web/components/ui/badge"
 import { Button } from "@/web/components/ui/button"
+import { Card } from "@/web/components/ui/card"
 import { Checkbox } from "@/web/components/ui/checkbox"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/web/components/ui/dialog"
+import { Field, FieldDescription, FieldLabel } from "@/web/components/ui/field"
 import { Input } from "@/web/components/ui/input"
 import { Label } from "@/web/components/ui/label"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/web/components/ui/table"
@@ -37,9 +40,7 @@ function ChecksPage() {
         actions={
           current ? (
             <>
-              <Button size="sm" variant="outline" onClick={() => void exportSheet(current.code)}>
-                导出总表
-              </Button>
+              <ActionMenu items={[{ label: "导出总表", onSelect: () => void exportSheet(current.code) }]} />
               <Button size="sm" onClick={() => setCreating(true)}>
                 新建检查
               </Button>
@@ -76,7 +77,7 @@ function ChecksPage() {
                     这个班还没有检查记录，建一场默写或背书就可以课上登记。
                   </Empty>
                 ) : (
-                  <div className="rounded-md border bg-card">
+                  <Card className="min-w-0 py-0">
                     <Table className="min-w-[34rem]">
                       <TableHeader>
                         <TableRow>
@@ -101,7 +102,7 @@ function ChecksPage() {
                                 to="/checks/$id"
                                 params={{ id: String(c.id) }}
                                 onClick={(e) => e.stopPropagation()}
-                                className="text-brand underline-offset-2 hover:underline"
+                                className="underline-offset-4 hover:underline"
                               >
                                 {c.title}
                               </Link>
@@ -109,14 +110,14 @@ function ChecksPage() {
                             <TableCell className="text-muted-foreground">{checkKinds[c.kind as CheckKind]}</TableCell>
                             <TableCell className="text-right tabular-nums">{c.stats.entered}</TableCell>
                             <TableCell className="text-right tabular-nums">{pct(c.stats.passRate)}</TableCell>
-                            <TableCell className={`text-right tabular-nums ${c.pending ? "text-destructive" : ""}`}>
-                              {c.pending || ""}
+                            <TableCell className="text-right tabular-nums">
+                              {c.pending > 0 && <Badge variant="warning">{c.pending}</Badge>}
                             </TableCell>
                           </TableRow>
                         ))}
                       </TableBody>
                     </Table>
-                  </div>
+                  </Card>
                 )
               }
             </QueryState>
@@ -226,7 +227,7 @@ function NewCheckDialog(props: {
                 key={k}
                 type="button"
                 size="sm"
-                variant={kind === k ? "default" : "outline"}
+                variant={kind === k ? "secondary" : "outline"}
                 onClick={() => {
                   setKind(k)
                   setMode(defaultMode(k))
@@ -258,8 +259,8 @@ function NewCheckDialog(props: {
             </div>
           </div>
 
-          <div className="space-y-2">
-            <Label htmlFor="title">标题</Label>
+          <Field className="gap-2">
+            <FieldLabel htmlFor="title">标题</FieldLabel>
             <Input
               id="title"
               value={title}
@@ -268,38 +269,29 @@ function NewCheckDialog(props: {
               required
               autoFocus
             />
-          </div>
+          </Field>
           <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-2">
-              <Label htmlFor="date">日期（可空）</Label>
+            <Field className="gap-2">
+              <FieldLabel htmlFor="date">日期（可空）</FieldLabel>
               <Input id="date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-            </div>
+            </Field>
             {mode === "score" && (
-              <div className="space-y-2">
-                <Label htmlFor="full">满分</Label>
+              <Field className="gap-2">
+                <FieldLabel htmlFor="full">满分</FieldLabel>
                 <Input id="full" inputMode="decimal" value={fullScore} onChange={(e) => setFullScore(e.target.value)} />
-              </div>
+              </Field>
             )}
           </div>
 
           <div className="space-y-2">
             <Label>登记方式</Label>
-            <div className="inline-flex rounded-md border bg-card p-0.5 text-sm">
-              {(Object.keys(checkModes) as CheckMode[]).map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setMode(m)}
-                  className={cn(
-                    "rounded px-3 py-1 text-muted-foreground transition-colors hover:text-foreground",
-                    mode === m && "bg-muted font-medium text-foreground",
-                  )}
-                >
-                  {checkModes[m]}
-                </button>
-              ))}
-            </div>
-            <p className="text-xs text-muted-foreground">{modeHint(kind, mode)}</p>
+            <ChoiceGroup
+              label="登记方式"
+              value={mode}
+              options={(Object.keys(checkModes) as CheckMode[]).map((value) => ({ value, label: checkModes[value] }))}
+              onChange={setMode}
+            />
+            <FieldDescription>{modeHint(kind, mode)}</FieldDescription>
           </div>
 
           <div className="space-y-2">
