@@ -98,7 +98,7 @@ function Header({ detail }: { detail: Detail }) {
         {p.awards > 0 && `，以及 ${p.awards} 条进步奖励加分`}。
       </p>
     ),
-    onDone: () => navigate({ to: "/exams" }),
+    onDone: () => navigate({ to: "/classes/$code", params: { code: exam.classCode }, search: { tab: "exams" } }),
   })
 
   function exportCsv() {
@@ -119,10 +119,12 @@ function Header({ detail }: { detail: Detail }) {
   return (
     <>
       <Link
-        to="/exams"
+        to="/classes/$code"
+        params={{ code: exam.classCode }}
+        search={{ tab: "exams" }}
         className="no-print mb-2 inline-flex min-h-8 items-center text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
       >
-        ← 考试成绩
+        ← {exam.className}考试
       </Link>
       <PageHeader
         title={exam.title}
@@ -380,22 +382,22 @@ function ScoreEditor({ detail }: { detail: Detail }) {
           这个班还没有学生，先导入名册就能录入成绩。
         </Empty>
       ) : (
-        <Card className="min-w-0 py-0">
+        <Card className={cn("min-w-0 py-0", exam.subjects.length <= 3 && "max-w-4xl")}>
           <Table>
             <TableHeader>
               <TableRow>
                 <TableHead className="w-20">学号</TableHead>
-                <TableHead className="w-28">姓名</TableHead>
+                <TableHead className="w-24">姓名</TableHead>
                 {exam.subjects.map((s) => (
-                  <TableHead key={s.name} className="w-28">
+                  <TableHead key={s.name} className="w-26">
                     {s.name}
                     <span className="font-normal">（{fmt(s.full)}）</span>
                   </TableHead>
                 ))}
                 {hasTotal && (
                   <>
-                    <TableHead className="w-20 text-right">{TOTAL}</TableHead>
-                    <TableHead className="w-16 text-right">班排</TableHead>
+                    <TableHead className="w-18 text-right">{TOTAL}</TableHead>
+                    <TableHead className="w-14 text-right">班排</TableHead>
                   </>
                 )}
                 <TableHead>备注</TableHead>
@@ -404,7 +406,9 @@ function ScoreEditor({ detail }: { detail: Detail }) {
             <TableBody>
               {rows.map((r, i) => (
                 <TableRow key={r.student.id}>
-                  <TableCell className="py-1 text-muted-foreground tabular-nums">{r.student.studentNo}</TableCell>
+                  <TableCell className="py-1 whitespace-nowrap text-muted-foreground tabular-nums">
+                    {r.student.studentNo}
+                  </TableCell>
                   <TableCell className="py-1 font-medium whitespace-nowrap">
                     <Link
                       to="/students/$id"
@@ -428,7 +432,7 @@ function ScoreEditor({ detail }: { detail: Detail }) {
                           inputMode="decimal"
                           aria-label={`${r.student.name} ${s.name}`}
                           className={cn(
-                            "no-print h-9 w-20 tabular-nums md:h-7",
+                            "no-print h-8 w-20 tabular-nums md:h-7",
                             !(k in autosave.drafts) && levelClass(cell?.score, s.full),
                           )}
                           onChange={(e) => autosave.queue.edit([{ key: k, value: e.target.value }])}
@@ -447,13 +451,13 @@ function ScoreEditor({ detail }: { detail: Detail }) {
                     <>
                       <TableCell
                         className={cn(
-                          "py-1 text-right font-medium tabular-nums",
+                          "py-1 text-right font-medium whitespace-nowrap tabular-nums",
                           levelClass(r.cells[TOTAL]?.score, fullOf(exam.subjects, TOTAL)),
                         )}
                       >
                         {fmt(r.cells[TOTAL]?.score)}
                       </TableCell>
-                      <TableCell className="py-1 text-right text-muted-foreground tabular-nums">
+                      <TableCell className="py-1 text-right whitespace-nowrap text-muted-foreground tabular-nums">
                         {r.cells[TOTAL]?.classRank ?? ""}
                       </TableCell>
                     </>
@@ -472,12 +476,12 @@ function ScoreEditor({ detail }: { detail: Detail }) {
 
 function StatsTable({ stats }: { stats: Detail["stats"] }) {
   return (
-    <Card className="mt-4 min-w-0 py-0">
+    <Card className="mt-4 min-w-0 max-w-4xl py-0">
       <Table className="tabular-nums">
         <TableHeader>
           <TableRow>
             {["科目", "人数", "均分", "中位数", "最高", "最低", "及格率", "优秀率"].map((h, i) => (
-              <TableHead key={h} className={cn(i > 0 && "text-right")}>
+              <TableHead key={h} className={cn(i > 0 && "w-20 text-right")}>
                 {h}
               </TableHead>
             ))}
@@ -486,17 +490,17 @@ function StatsTable({ stats }: { stats: Detail["stats"] }) {
         <TableBody>
           {stats.map((s) => (
             <TableRow key={s.subject}>
-              <TableCell className="font-medium">
+              <TableCell className="font-medium whitespace-nowrap">
                 {s.subject}
                 <span className="text-xs font-normal text-muted-foreground">（{fmt(s.full)}）</span>
               </TableCell>
-              <TableCell className="text-right">{s.count}</TableCell>
-              <TableCell className="text-right">{fmt(s.avg)}</TableCell>
-              <TableCell className="text-right">{fmt(s.median)}</TableCell>
-              <TableCell className="text-right">{fmt(s.max)}</TableCell>
-              <TableCell className="text-right">{fmt(s.min)}</TableCell>
-              <TableCell className="text-right">{pct(s.passRate)}</TableCell>
-              <TableCell className="text-right">{pct(s.excellentRate)}</TableCell>
+              <TableCell className="text-right whitespace-nowrap">{s.count}</TableCell>
+              <TableCell className="text-right whitespace-nowrap">{fmt(s.avg)}</TableCell>
+              <TableCell className="text-right whitespace-nowrap">{fmt(s.median)}</TableCell>
+              <TableCell className="text-right whitespace-nowrap">{fmt(s.max)}</TableCell>
+              <TableCell className="text-right whitespace-nowrap">{fmt(s.min)}</TableCell>
+              <TableCell className="text-right whitespace-nowrap">{pct(s.passRate)}</TableCell>
+              <TableCell className="text-right whitespace-nowrap">{pct(s.excellentRate)}</TableCell>
             </TableRow>
           ))}
         </TableBody>
@@ -517,37 +521,43 @@ function Analysis({ detail }: { detail: Detail }) {
   const award = useOpMutation("exams.awardProgress")
 
   return (
-    <div className="space-y-6">
-      <div className="no-print flex flex-wrap items-center gap-2 text-sm">
-        <span className="text-muted-foreground">科目</span>
-        <Picker
-          label="科目"
-          value={subject}
-          onChange={setSubject}
-          options={detail.subjects.map((s) => ({ value: s, label: s }))}
-        />
-        <span className="ml-2 text-muted-foreground">对比</span>
-        <Picker
-          label="对比的考试"
-          value={compareTo ? String(compareTo) : ""}
-          onChange={(v) => setCompareTo(v ? Number(v) : undefined)}
-          options={[
-            { value: "", label: "上一场考试" },
-            ...(others.data ?? [])
-              .filter((e) => e.id !== exam.id)
-              .map((e) => ({ value: String(e.id), label: e.title })),
-          ]}
-        />
-        <span className="ml-2 text-muted-foreground">按</span>
-        <Picker
-          label="比较方式"
-          value={by}
-          onChange={(v) => setBy(v as "rank" | "score")}
-          options={[
-            { value: "rank", label: "名次变化" },
-            { value: "score", label: "分数变化" },
-          ]}
-        />
+    <div className="max-w-4xl space-y-6">
+      <div className="no-print flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+        <div className="flex items-center gap-1.5 whitespace-nowrap">
+          <span className="text-muted-foreground">科目</span>
+          <Picker
+            label="科目"
+            value={subject}
+            onChange={setSubject}
+            options={detail.subjects.map((s) => ({ value: s, label: s }))}
+          />
+        </div>
+        <div className="flex items-center gap-1.5 whitespace-nowrap">
+          <span className="text-muted-foreground">对比</span>
+          <Picker
+            label="对比的考试"
+            value={compareTo ? String(compareTo) : ""}
+            onChange={(v) => setCompareTo(v ? Number(v) : undefined)}
+            options={[
+              { value: "", label: "上一场考试" },
+              ...(others.data ?? [])
+                .filter((e) => e.id !== exam.id)
+                .map((e) => ({ value: String(e.id), label: e.title })),
+            ]}
+          />
+        </div>
+        <div className="flex items-center gap-1.5 whitespace-nowrap">
+          <span className="text-muted-foreground">按</span>
+          <Picker
+            label="比较方式"
+            value={by}
+            onChange={(v) => setBy(v as "rank" | "score")}
+            options={[
+              { value: "rank", label: "名次变化" },
+              { value: "score", label: "分数变化" },
+            ]}
+          />
+        </div>
       </div>
 
       <QueryState query={analysis}>
@@ -610,31 +620,31 @@ function Analysis({ detail }: { detail: Detail }) {
 
             {a.peers.length > 0 && (
               <SectionCard title="同卷班级对比">
-                <Card className="min-w-0 py-0">
+                <div className="overflow-hidden rounded-lg border bg-card">
                   <Table className="tabular-nums">
                     <TableHeader>
                       <TableRow>
-                        <TableHead>科目</TableHead>
+                        <TableHead className="w-24">科目</TableHead>
                         <TableHead>班级</TableHead>
-                        <TableHead className="text-right">均分</TableHead>
-                        <TableHead className="text-right">及格率</TableHead>
-                        <TableHead className="text-right">优秀率</TableHead>
-                        <TableHead className="text-right">本班均分差</TableHead>
+                        <TableHead className="w-20 text-right">均分</TableHead>
+                        <TableHead className="w-20 text-right">及格率</TableHead>
+                        <TableHead className="w-20 text-right">优秀率</TableHead>
+                        <TableHead className="w-24 text-right">本班均分差</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {a.peers.flatMap((p) =>
                         p.subjects.flatMap((s) => [
                           <TableRow key={`${p.exam.id}-${s.subject}-mine`}>
-                            <TableCell className="font-medium">{s.subject}</TableCell>
-                            <TableCell>{exam.className}</TableCell>
-                            <TableCell className="text-right">{fmt(s.mine.avg)}</TableCell>
-                            <TableCell className="text-right">{pct(s.mine.passRate)}</TableCell>
-                            <TableCell className="text-right">{pct(s.mine.excellentRate)}</TableCell>
+                            <TableCell className="font-medium whitespace-nowrap">{s.subject}</TableCell>
+                            <TableCell className="whitespace-nowrap">{exam.className}</TableCell>
+                            <TableCell className="text-right whitespace-nowrap">{fmt(s.mine.avg)}</TableCell>
+                            <TableCell className="text-right whitespace-nowrap">{pct(s.mine.passRate)}</TableCell>
+                            <TableCell className="text-right whitespace-nowrap">{pct(s.mine.excellentRate)}</TableCell>
                             <TableCell
                               rowSpan={2}
                               className={cn(
-                                "text-right font-medium",
+                                "text-right font-medium whitespace-nowrap",
                                 (s.avgDiff ?? 0) > 0 && "text-success",
                                 (s.avgDiff ?? 0) < 0 && "text-destructive",
                               )}
@@ -644,7 +654,7 @@ function Analysis({ detail }: { detail: Detail }) {
                           </TableRow>,
                           <TableRow key={`${p.exam.id}-${s.subject}-theirs`} className="text-muted-foreground">
                             <TableCell />
-                            <TableCell>
+                            <TableCell className="whitespace-nowrap">
                               <Link
                                 to="/exams/$id"
                                 params={{ id: String(p.exam.id) }}
@@ -653,15 +663,17 @@ function Analysis({ detail }: { detail: Detail }) {
                                 {p.className}
                               </Link>
                             </TableCell>
-                            <TableCell className="text-right">{fmt(s.theirs.avg)}</TableCell>
-                            <TableCell className="text-right">{pct(s.theirs.passRate)}</TableCell>
-                            <TableCell className="text-right">{pct(s.theirs.excellentRate)}</TableCell>
+                            <TableCell className="text-right whitespace-nowrap">{fmt(s.theirs.avg)}</TableCell>
+                            <TableCell className="text-right whitespace-nowrap">{pct(s.theirs.passRate)}</TableCell>
+                            <TableCell className="text-right whitespace-nowrap">
+                              {pct(s.theirs.excellentRate)}
+                            </TableCell>
                           </TableRow>,
                         ]),
                       )}
                     </TableBody>
                   </Table>
-                </Card>
+                </div>
               </SectionCard>
             )}
           </>
@@ -685,27 +697,32 @@ function ProgressList({
   tone: "good" | "bad"
 }) {
   return (
-    <div className="rounded-md border bg-card p-3.5">
+    <div className="rounded-lg border bg-background/50 p-3.5">
       <h3 className="mb-2 text-sm font-medium">{title}</h3>
       {rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">没有</p>
       ) : (
-        <ul className="space-y-1 text-sm tabular-nums">
+        <ul className="divide-y text-sm tabular-nums">
           {rows.map((r) => (
-            <li key={r.student.id} className="flex gap-3">
+            <li key={r.student.id} className="flex items-center gap-3 py-1.5 first:pt-0 last:pb-0">
               <Link
                 to="/students/$id"
                 params={{ id: String(r.student.id) }}
-                className="w-16 font-medium underline-offset-4 hover:underline"
+                className="w-16 shrink-0 truncate font-medium whitespace-nowrap underline-offset-4 hover:underline"
               >
                 {r.student.name}
               </Link>
-              <span className="text-muted-foreground">
+              <span className="whitespace-nowrap text-muted-foreground">
                 {by === "rank"
                   ? `第 ${r.rankBefore ?? "—"} → ${r.rankAfter ?? "—"} 名`
                   : `${fmt(r.before)} → ${fmt(r.after)}`}
               </span>
-              <span className={cn("ml-auto font-medium", tone === "good" ? "text-success" : "text-destructive")}>
+              <span
+                className={cn(
+                  "ml-auto shrink-0 font-medium whitespace-nowrap",
+                  tone === "good" ? "text-success" : "text-destructive",
+                )}
+              >
                 {tone === "good" ? "↑" : "↓"} {fmt(Math.abs(r.gain))}
                 {by === "rank" ? " 名" : " 分"}
               </span>
@@ -719,25 +736,25 @@ function ProgressList({
 
 function BorderList({ title, rows }: { title: string; rows: OpData<"exams.analyze">["borderline"]["pass"] }) {
   return (
-    <div className="rounded-md border bg-card p-3.5">
+    <div className="rounded-lg border bg-background/50 p-3.5">
       <h3 className="mb-2 text-sm font-medium">
         {title}（{rows.length}）
       </h3>
       {rows.length === 0 ? (
         <p className="text-sm text-muted-foreground">没有</p>
       ) : (
-        <ul className="space-y-1 text-sm tabular-nums">
+        <ul className="divide-y text-sm tabular-nums">
           {rows.map((r) => (
-            <li key={r.student.id} className="flex gap-3">
+            <li key={r.student.id} className="flex items-center gap-3 py-1.5 first:pt-0 last:pb-0">
               <Link
                 to="/students/$id"
                 params={{ id: String(r.student.id) }}
-                className="w-16 font-medium underline-offset-4 hover:underline"
+                className="w-16 shrink-0 truncate font-medium whitespace-nowrap underline-offset-4 hover:underline"
               >
                 {r.student.name}
               </Link>
-              <span>{fmt(r.score)}</span>
-              <span className="ml-auto text-muted-foreground">差 {fmt(r.gap)}</span>
+              <span className="whitespace-nowrap">{fmt(r.score)}</span>
+              <span className="ml-auto shrink-0 whitespace-nowrap text-muted-foreground">差 {fmt(r.gap)}</span>
             </li>
           ))}
         </ul>

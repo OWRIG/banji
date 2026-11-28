@@ -1,8 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { PageHeader, QueryState } from "@/web/components/common"
+import { StudentDetails, StudentPointQuickAdd, StudentProfileSections } from "@/web/components/student-profile"
 import { Button } from "@/web/components/ui/button"
 import { useOp } from "@/web/lib/ops"
-import { webModules } from "@/web/modules"
 
 export const Route = createFileRoute("/students/$id")({ component: StudentPage })
 
@@ -24,22 +24,18 @@ function StudentPage() {
             </Link>
             <PageHeader
               title={p.student.name}
-              subtitle={
-                <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-0.5">
-                  <span>{p.student.className}</span>
-                  <span className="tabular-nums">学号 {p.student.studentNo}</span>
-                  {p.student.groupName && <span>{p.student.groupName}组</span>}
-                  {p.student.gender && <span>{p.student.gender}</span>}
-                </span>
-              }
+              subtitle={<StudentDetails student={p.student} />}
               actions={
-                <Button size="sm" variant="outline" onClick={() => window.print()}>
-                  打印档案
-                </Button>
+                <>
+                  <StudentPointQuickAdd student={p.student} />
+                  <Button size="sm" variant="outline" onClick={() => window.print()}>
+                    打印档案
+                  </Button>
+                </>
               }
             />
           </div>
-          {webModules.map((m) => m.ProfileCard && <m.ProfileCard key={m.id} profile={p} />)}
+          <StudentProfileSections profile={p} />
         </div>
       )}
     </QueryState>

@@ -1,6 +1,7 @@
 import { index, integer, real, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core"
 import { now } from "@/server/db/columns"
 import { classes, students } from "@/server/db/schema"
+import { DEFAULT_SUBJECT } from "@/shared/subjects"
 
 // 检查模块的数据表：默写、背书、作业订正……统一建模
 
@@ -25,6 +26,7 @@ export const checks = sqliteTable(
     // 未登记扣分的截止日（北京时间），为空表示不开启；旧表保持关闭。
     missingDeadline: text("missing_deadline"),
     createdAt: text("created_at").notNull().$defaultFn(now),
+    subject: text("subject").notNull().default(DEFAULT_SUBJECT),
   },
   (t) => [index("checks_class_idx").on(t.classId)],
 )

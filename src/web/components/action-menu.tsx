@@ -21,12 +21,14 @@ export function ActionMenu({
   items,
   danger,
   iconOnly = false,
+  size = "sm",
   triggerRef,
 }: {
   label?: string
   items: ActionMenuItem[]
   danger?: ActionMenuItem
   iconOnly?: boolean
+  size?: "sm" | "default"
   triggerRef?: Ref<HTMLButtonElement>
 }) {
   return (
@@ -36,15 +38,15 @@ export function ActionMenu({
           <Button
             ref={triggerRef}
             type="button"
-            size="icon"
+            size="icon-sm"
             variant="ghost"
             aria-label={label}
-            className="max-md:size-10"
+            className="max-md:size-9"
           >
             <EllipsisIcon aria-hidden />
           </Button>
         ) : (
-          <Button ref={triggerRef} type="button" variant="outline">
+          <Button ref={triggerRef} type="button" size={size} variant="outline">
             {label}
             <ChevronDownIcon data-icon="inline-end" aria-hidden />
           </Button>

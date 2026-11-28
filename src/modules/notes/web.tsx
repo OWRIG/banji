@@ -13,7 +13,7 @@ import { type NoteKind, noteKinds } from "./shared"
 
 export const notesWeb: WebModule = {
   id: "notes",
-  ProfileCard: ({ profile }) => {
+  ProfileCard: ({ profile, compact }) => {
     const data = profile.sections.notes
     const add = useOpMutation("notes.add")
     const del = useOpMutation("notes.delete")
@@ -29,6 +29,48 @@ export const notesWeb: WebModule = {
       } catch {
         // useOpMutation.onError 已提示
       }
+    }
+
+    const noteList =
+      data.notes.length === 0 ? (
+        <p className="text-sm text-muted-foreground">
+          {compact ? "还没有谈话记录。" : "还没有谈话记录，在上方输入要点即可保存。"}
+        </p>
+      ) : (
+        <ul className="divide-y text-sm">
+          {(compact ? data.notes.slice(0, 5) : data.notes).map((n) => (
+            <li key={n.id} className="py-2.5 first:pt-0 last:pb-0">
+              <div className="mb-1 flex items-center gap-2 text-xs text-muted-foreground">
+                <span className="whitespace-nowrap tabular-nums">{n.date}</span>
+                <Badge variant="secondary">{noteKinds[n.kind as NoteKind] ?? n.kind}</Badge>
+                {!compact && (
+                  <div className="no-print ml-auto">
+                    <ActionMenu
+                      iconOnly
+                      label="谈话记录操作"
+                      items={[]}
+                      danger={{
+                        label: "删除",
+                        onSelect: () => del.mutate({ id: n.id }),
+                        disabled: del.isPending,
+                      }}
+                    />
+                  </div>
+                )}
+              </div>
+              <p className="whitespace-pre-wrap wrap-anywhere">{n.text}</p>
+            </li>
+          ))}
+        </ul>
+      )
+
+    if (compact) {
+      return (
+        <section className="min-w-0 space-y-2.5">
+          <h3 className="text-sm font-medium">谈话记录</h3>
+          {noteList}
+        </section>
+      )
     }
 
     return (
@@ -57,33 +99,7 @@ export const notesWeb: WebModule = {
             保存记录
           </Button>
         </div>
-        {data.notes.length === 0 ? (
-          <p className="mt-4 text-sm text-muted-foreground">还没有谈话记录，在上方输入要点即可保存。</p>
-        ) : (
-          <ul className="mt-4 divide-y border-t text-sm">
-            {data.notes.map((n) => (
-              <li key={n.id} className="py-2">
-                <div className="mb-1 flex items-center gap-2 text-xs text-muted-foreground">
-                  <span className="tabular-nums">{n.date}</span>
-                  <Badge variant="secondary">{noteKinds[n.kind as NoteKind] ?? n.kind}</Badge>
-                  <div className="no-print ml-auto">
-                    <ActionMenu
-                      iconOnly
-                      label="谈话记录操作"
-                      items={[]}
-                      danger={{
-                        label: "删除",
-                        onSelect: () => del.mutate({ id: n.id }),
-                        disabled: del.isPending,
-                      }}
-                    />
-                  </div>
-                </div>
-                <p className="whitespace-pre-wrap">{n.text}</p>
-              </li>
-            ))}
-          </ul>
-        )}
+        <div className="mt-4 border-t pt-4">{noteList}</div>
       </SectionCard>
     )
   },

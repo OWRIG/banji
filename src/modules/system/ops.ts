@@ -34,10 +34,19 @@ export const undo = defineOp({
 
     const changes = JSON.parse(cs.changes) as Change[]
     for (const ch of [...changes].reverse()) {
-      const table = trackedTable(ch.table)
-      if (!table) throw new OpError(409, `无法撤销：未知的数据表 ${ch.table}`)
+      const tracked = trackedTable(ch.table)
+      if (!tracked) throw new OpError(409, `无法撤销：未知的数据表 ${ch.table}`)
+      const { table, undoDefaults } = tracked
       const [current] = await ctx.db.select().from(table).where(eq(table.id, ch.id))
-      const expected = ch.after
+      // 兼容加列前的快照。缺字段时才补默认值，后续改成其他值仍会触发冲突。
+      let expected = ch.after
+      if (undoDefaults && expected && typeof expected === "object") {
+        const snapshot = expected
+        expected = {
+          ...snapshot,
+          ...Object.fromEntries(Object.entries(undoDefaults).filter(([key]) => !Object.hasOwn(snapshot, key))),
+        }
+      }
       if (!same(current ?? null, expected)) {
         throw new OpError(
           409,

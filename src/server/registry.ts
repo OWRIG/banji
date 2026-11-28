@@ -1,15 +1,17 @@
-import { and, asc, eq } from "drizzle-orm"
+import { and, asc, eq, getTableName } from "drizzle-orm"
 import { z } from "zod"
 import { checksModule } from "@/modules/checks"
 import { examsModule } from "@/modules/exams"
 import { notesModule } from "@/modules/notes"
 import { pointsModule } from "@/modules/points"
 import { rosterModule } from "@/modules/roster"
+import { seatsModule } from "@/modules/seats"
 import { systemModule } from "@/modules/system"
 import { classRef, defineOp, type OpDef, OpError, registerTable, runOp, studentRef } from "@/server/core/define"
 import { registerPointSource } from "@/server/core/points-engine"
 import { cleanName, resolveOptionalClass, resolveStudent } from "@/server/core/resolve"
 import { seedRules } from "@/server/core/rules"
+import { normalizeSubject, subjectRef } from "@/server/core/subjects"
 import { db } from "@/server/db"
 import { classes, groups, settings, students } from "@/server/db/schema"
 import { today } from "@/shared/format"
@@ -17,13 +19,21 @@ import { today } from "@/shared/format"
 // 模块登记表。新增一个模块：在 src/modules/<id>/ 里写好，然后加到下面的 modules 里——
 // 它的操作会出现在网页接口、命令行、MCP 里；它的表可以撤销；它的积分来源、首页和档案内容会自动汇总。
 
-export const modules = [rosterModule, pointsModule, systemModule, checksModule, examsModule, notesModule] as const
+export const modules = [
+  rosterModule,
+  pointsModule,
+  systemModule,
+  checksModule,
+  examsModule,
+  notesModule,
+  seatsModule,
+] as const
 
 type Mods = (typeof modules)[number]
 export type ModuleId = Mods["id"]
 
 for (const m of modules) {
-  for (const t of m.tables ?? []) registerTable(t)
+  for (const t of m.tables ?? []) registerTable(t, m.undoDefaults?.[getTableName(t)])
   for (const s of m.pointSources ?? []) registerPointSource(s)
 }
 
@@ -59,17 +69,34 @@ export const briefToday = defineOp({
   name: "brief.today",
   title: "今日概览",
   description:
-    "首页数据：各班概况、各功能模块今天需要关注的内容（例如待过关名单、今天的检查）、最近一次备份。每天开始工作时先看这个。",
+    "首页及班级概览：今天的检查、待过关、最近考试等。可按班级及学科筛选，省略时查全部；全校的备份状态不分班级或学科。",
   kind: "read",
-  input: z.object({}),
-  run: async () => {
+  input: z.object({ class: classRef.optional(), subject: subjectRef.optional() }),
+  run: async (_ctx, input) => {
     const date = today()
-    const sections: Record<string, unknown> = {}
-    for (const m of await enabledModules()) if (m.brief) sections[m.id] = await m.brief({ date })
+    const cls = await resolveOptionalClass(input.class)
+    const subject = input.subject && normalizeSubject(input.subject)
+    const selected = cls ? [cls] : await db.select().from(classes).orderBy(asc(classes.sort), asc(classes.code))
+    const enabled = await enabledModules()
+    async function collect(classId?: number) {
+      const sections: Record<string, unknown> = {}
+      for (const m of enabled) {
+        const summary = await m.brief?.({ date, classId, subject })
+        if (summary !== undefined) sections[m.id] = summary
+      }
+      return sections as BriefSections
+    }
+    const sections = await collect(cls?.id)
     return {
       date,
-      classes: await db.select().from(classes).orderBy(asc(classes.sort), asc(classes.code)),
-      sections: sections as BriefSections,
+      classes: selected,
+      sections,
+      byClass: await Promise.all(
+        selected.map(async (klass) => ({
+          class: klass,
+          sections: cls ? sections : await collect(klass.id),
+        })),
+      ),
     }
   },
 })
@@ -119,7 +146,7 @@ export const studentProfile = defineOp({
   name: "students.profile",
   title: "学生档案",
   description:
-    "一个学生的汇总：基本信息，以及各功能模块的记录（待过关、检查记录、积分明细等）。准备谈话、家访前先看这个。",
+    "一个学生的汇总：基本信息，以及各功能模块的记录（待过关、带学科的检查记录、积分明细等）。准备谈话、家访前先看这个。",
   kind: "read",
   input: z.object({ student: studentRef, class: classRef.optional() }),
   run: async (_ctx, input) => {

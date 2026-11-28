@@ -36,6 +36,20 @@
       "when": 1793789216262,
       "tag": "0004_new_morlun",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "6",
+      "when": 1795863432405,
+      "tag": "0005_checks_subject",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1795864670620,
+      "tag": "0006_seat_layouts",
+      "breakpoints": true
     }
   ]
 }

@@ -21,6 +21,7 @@ import { ActionMenu } from "@/web/components/action-menu"
 import { ChoiceGroup, Empty, PageHeader, QueryState, Stat } from "@/web/components/common"
 import { useDangerOp } from "@/web/components/danger"
 import { EntrySaveStatus } from "@/web/components/entry-save-status"
+import { SubjectField } from "@/web/components/subject-field"
 import { Badge } from "@/web/components/ui/badge"
 import { Button } from "@/web/components/ui/button"
 import { Card } from "@/web/components/ui/card"
@@ -70,7 +71,7 @@ function CheckEditor({ detail }: { detail: Detail }) {
         将删除「{p.title}」以及 {p.removedResults} 条登记结果，由它产生的自动积分会一起撤销。
       </p>
     ),
-    onDone: () => navigate({ to: "/checks" }),
+    onDone: () => navigate({ to: "/classes/$code", params: { code: check.classCode }, search: { tab: "checks" } }),
   })
 
   const isMark = check.mode !== "score"
@@ -189,15 +190,20 @@ function CheckEditor({ detail }: { detail: Detail }) {
   return (
     <div>
       <Link
-        to="/checks"
+        to="/classes/$code"
+        params={{ code: check.classCode }}
+        search={{ tab: "checks" }}
         className="no-print mb-2 inline-flex min-h-8 items-center text-sm text-muted-foreground underline-offset-4 hover:text-foreground hover:underline"
       >
-        ← 默写过关
+        ← {check.className}检查
       </Link>
       <PageHeader
         title={check.title}
         subtitle={
           <>
+            <Badge variant="outline" className="mr-2 max-w-full whitespace-normal wrap-anywhere">
+              {check.subject}
+            </Badge>
             {check.className} · {checkKinds[check.kind as CheckKind]} · {check.date ?? "无日期"}
             {` · ${checkModes[check.mode as CheckMode] ?? check.mode}`}
             {!isMark && ` · 满分 ${fmt(check.fullScore)}`}
@@ -312,15 +318,15 @@ function CheckEditor({ detail }: { detail: Detail }) {
         </div>
       )}
       <div className={cn("no-print", view !== "entry" && "hidden")}>
-        <Card className="min-w-0 py-0">
+        <Card className={cn("min-w-0 py-0", detail.previousCheck ? "max-w-3xl" : "max-w-2xl")}>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead className="w-20">学号</TableHead>
-                <TableHead className="w-28">姓名</TableHead>
-                {detail.previousCheck && <TableHead className="w-24">上回</TableHead>}
-                <TableHead>本次</TableHead>
-                {check.requirePass && <TableHead className="w-32">状态</TableHead>}
+                <TableHead className="hidden w-20 sm:table-cell">学号</TableHead>
+                <TableHead className="w-20 px-2 sm:w-28 sm:px-2.5">姓名</TableHead>
+                {detail.previousCheck && <TableHead className="w-20 px-2 sm:px-2.5">上回</TableHead>}
+                <TableHead className="px-2 sm:px-2.5">本次</TableHead>
+                {check.requirePass && <TableHead className="w-28 px-2 sm:w-32 sm:px-2.5">状态</TableHead>}
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -329,8 +335,10 @@ function CheckEditor({ detail }: { detail: Detail }) {
                 const busy = !!busyIds[r.student.id]
                 return (
                   <TableRow key={r.student.id}>
-                    <TableCell className="py-1 text-muted-foreground tabular-nums">{r.student.studentNo}</TableCell>
-                    <TableCell className="py-1 font-medium">
+                    <TableCell className="hidden py-1 text-sm whitespace-nowrap text-muted-foreground tabular-nums sm:table-cell">
+                      {r.student.studentNo}
+                    </TableCell>
+                    <TableCell className="px-2 py-1 font-medium whitespace-nowrap sm:px-2.5">
                       <Link
                         to="/students/$id"
                         params={{ id: String(r.student.id) }}
@@ -338,6 +346,9 @@ function CheckEditor({ detail }: { detail: Detail }) {
                       >
                         {r.student.name}
                       </Link>
+                      <div className="text-[11px] font-normal text-muted-foreground tabular-nums sm:hidden">
+                        {r.student.studentNo}
+                      </div>
                       {r.missingPoints < 0 && (
                         <span className="ml-1 text-xs text-destructive">未登记 {fmt(r.missingPoints)}</span>
                       )}
@@ -346,11 +357,16 @@ function CheckEditor({ detail }: { detail: Detail }) {
                       )}
                     </TableCell>
                     {detail.previousCheck && (
-                      <TableCell className={cn("py-1 tabular-nums", r.previous?.status === "failed" && "text-warning")}>
+                      <TableCell
+                        className={cn(
+                          "px-2 py-1 whitespace-nowrap tabular-nums sm:px-2.5",
+                          r.previous?.status === "failed" && "text-warning",
+                        )}
+                      >
                         {display(r.previous)}
                       </TableCell>
                     )}
-                    <TableCell className="py-1">
+                    <TableCell className="px-2 py-1 sm:px-2.5">
                       {isMark ? (
                         <div className="no-print flex flex-wrap gap-1">
                           {(modeMarks[check.mode as CheckMode] ?? modeMarks.mark).map((m) => (
@@ -376,7 +392,7 @@ function CheckEditor({ detail }: { detail: Detail }) {
                             aria-invalid={!!autosave.errors[r.student.id]}
                             inputMode="decimal"
                             aria-label={`${r.student.name}的本次成绩`}
-                            className="h-9 w-20 tabular-nums md:h-7"
+                            className="h-8 w-16 tabular-nums sm:w-20 md:h-7"
                             onChange={(e) =>
                               autosave.queue.edit([{ key: String(r.student.id), value: e.target.value }])
                             }
@@ -389,7 +405,7 @@ function CheckEditor({ detail }: { detail: Detail }) {
                             <Button
                               size="xs"
                               variant="ghost"
-                              className="h-8 px-2 md:h-6 md:px-1.5"
+                              className="h-8 px-1.5 text-muted-foreground md:h-6"
                               disabled={busy}
                               tabIndex={-1}
                               onClick={() => quick(i, String(check.fullScore))}
@@ -399,7 +415,7 @@ function CheckEditor({ detail }: { detail: Detail }) {
                             <Button
                               size="xs"
                               variant="ghost"
-                              className="h-8 px-2 md:h-6 md:px-1.5"
+                              className="h-8 px-1.5 text-muted-foreground md:h-6"
                               disabled={busy}
                               tabIndex={-1}
                               onClick={() => quick(i, "请假")}
@@ -424,7 +440,7 @@ function CheckEditor({ detail }: { detail: Detail }) {
                       )}
                     </TableCell>
                     {check.requirePass && (
-                      <TableCell className="py-1">
+                      <TableCell className="px-2 py-1 whitespace-nowrap sm:px-2.5">
                         <StatusCell row={r} onClear={() => r.result && clear.mutate({ resultIds: [r.result.id] })} />
                       </TableCell>
                     )}
@@ -470,6 +486,7 @@ function EditCheckDialog({ check }: { check: Detail["check"] }) {
               {
                 check: check.id,
                 title: String(fields.get("title")),
+                subject: String(fields.get("subject")),
                 date: String(fields.get("date")) || null,
                 requirePass,
                 passLine: requirePass && check.mode === "score" ? Number(fields.get("passLine")) : undefined,
@@ -483,6 +500,7 @@ function EditCheckDialog({ check }: { check: Detail["check"] }) {
             <FieldLabel htmlFor="edit-check-title">标题 / 检查内容</FieldLabel>
             <Input id="edit-check-title" name="title" defaultValue={check.title} maxLength={100} autoFocus required />
           </Field>
+          <SubjectField defaultValue={check.subject} />
           <Field className="gap-2">
             <FieldLabel htmlFor="edit-check-date">日期（可空）</FieldLabel>
             <Input id="edit-check-date" name="date" type="date" defaultValue={check.date ?? ""} />
@@ -566,8 +584,8 @@ function ReciteChecklist({
           <Label
             key={row.student.id}
             className={cn(
-              "mb-0 flex min-h-10 break-inside-avoid items-center gap-2.5 border-x border-b bg-card px-2.5 py-1.5 text-sm font-normal transition-colors select-none first:border-t has-[:focus-visible]:bg-accent/50 md:min-h-8 md:py-1",
-              done ? "bg-muted" : "hover:bg-muted/50",
+              "mb-1.5 flex min-h-10 break-inside-avoid items-center gap-2.5 rounded-lg border bg-card px-2.5 py-1.5 text-sm font-normal transition-colors select-none has-[:focus-visible]:bg-accent/50 md:min-h-8 md:py-1",
+              done ? "bg-muted/70" : "hover:bg-muted/40",
               busy ? "cursor-wait opacity-60" : "cursor-pointer",
             )}
           >
@@ -580,17 +598,23 @@ function ReciteChecklist({
               }}
               className="after:hidden"
             />
-            <span className="w-14 shrink-0 text-xs text-muted-foreground tabular-nums">{row.student.studentNo}</span>
-            <span className="min-w-0 flex-1 leading-snug font-medium break-words">{row.student.name}</span>
-            {row.missingPoints < 0 && <span className="text-xs text-destructive">{fmt(row.missingPoints)} 分</span>}
+            <span className="w-14 shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+              {row.student.studentNo}
+            </span>
+            <span className="min-w-0 flex-1 truncate font-medium whitespace-nowrap" title={row.student.name}>
+              {row.student.name}
+            </span>
+            {row.missingPoints < 0 && (
+              <span className="shrink-0 text-xs whitespace-nowrap text-destructive">{fmt(row.missingPoints)} 分</span>
+            )}
             {done ? (
-              <span className="shrink-0 text-xs font-medium">
+              <span className="shrink-0 text-xs font-medium whitespace-nowrap text-success">
                 ✓ 已背{row.result?.mark === "pass_retry" ? "（二次过）" : ""}
               </span>
             ) : hasOtherResult ? (
               <span
                 className={cn(
-                  "shrink-0 rounded px-1.5 py-0.5 text-xs font-medium",
+                  "shrink-0 rounded px-1.5 py-0.5 text-xs font-medium whitespace-nowrap",
                   row.result?.mark === "leave" || row.result?.mark === "exempt"
                     ? "bg-muted text-muted-foreground"
                     : requirePass && row.status === "failed" && !row.result?.clearedAt
@@ -602,7 +626,7 @@ function ReciteChecklist({
                 {row.status === "failed" && row.result?.clearedAt ? "·已补过" : ""}
               </span>
             ) : (
-              <span className="shrink-0 text-xs text-muted-foreground">
+              <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground">
                 {tracksMissing && !row.expected ? "免未登记扣分" : "未登记"}
               </span>
             )}
@@ -621,19 +645,26 @@ function CheckOverview({ rows, requirePass }: { rows: Row[]; requirePass: boolea
       {rows.map((row) => (
         <div
           key={row.student.id}
-          className="mb-0 flex break-inside-avoid items-center gap-2 border-x border-b bg-card px-2.5 py-1 text-sm leading-4 first:border-t [&:nth-child(odd)]:bg-muted/40"
+          className="mb-1 flex break-inside-avoid items-center gap-2 rounded-md border bg-card px-2.5 py-1.5 text-sm leading-4"
         >
-          <span className="w-14 shrink-0 text-xs text-muted-foreground tabular-nums">{row.student.studentNo}</span>
-          <span className="min-w-0 flex-1 font-medium">{row.student.name}</span>
+          <span className="w-14 shrink-0 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+            {row.student.studentNo}
+          </span>
+          <span className="min-w-0 flex-1 truncate font-medium whitespace-nowrap" title={row.student.name}>
+            {row.student.name}
+          </span>
           <span
             className={cn(
-              "shrink-0 font-semibold tabular-nums",
+              "shrink-0 font-semibold whitespace-nowrap tabular-nums",
               row.status === "failed" && !row.result?.clearedAt && "text-warning",
+              !display(row.result) && "font-normal text-muted-foreground",
             )}
           >
             {display(row.result) || "未录"}
           </span>
-          {requirePass && <span className="text-xs text-muted-foreground">{statusText(row)}</span>}
+          {requirePass && (
+            <span className="shrink-0 text-xs whitespace-nowrap text-muted-foreground">{statusText(row)}</span>
+          )}
         </div>
       ))}
     </div>

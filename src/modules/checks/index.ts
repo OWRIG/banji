@@ -1,9 +1,11 @@
-import { desc, eq, inArray } from "drizzle-orm"
+import { eq, inArray } from "drizzle-orm"
 import { defineModule } from "@/server/core/module"
+import { DEFAULT_SUBJECT } from "@/server/core/subjects"
 import { db } from "@/server/db"
 import { MISSING_TRIGGER, missingPointSource } from "./missing"
 import {
   checkSheet,
+  checksBrief,
   clearPending,
   createCheck,
   createCheckBatch,
@@ -19,7 +21,7 @@ import {
   updateCheck,
 } from "./ops"
 import { checkExpectations, checkResults, checks } from "./schema"
-import { checkStats, resultStatus } from "./shared"
+import { resultStatus } from "./shared"
 import { describeCheckSources } from "./source-description"
 
 // 「默写过关」模块：默写、背书、作业订正等检查，以及待过关名单。
@@ -44,6 +46,7 @@ export const checksModule = defineModule({
   ],
   scheduledOps: [settleMissingResults],
   tables: [checks, checkResults, checkExpectations],
+  undoDefaults: { checks: { subject: DEFAULT_SUBJECT } },
 
   pointSources: [
     missingPointSource,
@@ -90,44 +93,7 @@ export const checksModule = defineModule({
     },
   ],
 
-  brief: async ({ date }) => {
-    const pending = await pendingItems({})
-    const todays = await db.select().from(checks).where(eq(checks.date, date))
-    const [dictation] = await db
-      .select({ id: checks.id })
-      .from(checks)
-      .where(eq(checks.kind, "dictation"))
-      .orderBy(desc(checks.id))
-      .limit(1)
-    const [dictationResult] = await db
-      .select({ id: checkResults.id })
-      .from(checkResults)
-      .innerJoin(checks, eq(checks.id, checkResults.checkId))
-      .where(eq(checks.kind, "dictation"))
-      .limit(1)
-    const results = todays.length
-      ? await db
-          .select()
-          .from(checkResults)
-          .where(
-            inArray(
-              checkResults.checkId,
-              todays.map((c) => c.id),
-            ),
-          )
-      : []
-    return {
-      firstSteps: { checkId: dictation?.id ?? null, recorded: !!dictationResult },
-      pending,
-      todayChecks: todays.map((c) => ({
-        ...c,
-        stats: checkStats(
-          c,
-          results.filter((r) => r.checkId === c.id),
-        ),
-      })),
-    }
-  },
+  brief: checksBrief,
 
   profile: async ({ studentId }) => {
     const rows = await db
@@ -142,6 +108,7 @@ export const checksModule = defineModule({
         kind: c.kind,
         mode: c.mode,
         title: c.title,
+        subject: c.subject,
         date: c.date,
         createdAt: c.createdAt,
         score: r.score,

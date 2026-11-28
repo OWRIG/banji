@@ -22,7 +22,7 @@ const dailySteps = [
   },
   {
     title: "课前新建检查",
-    detail: "建一场默写、背书或作业订正。需要追踪补过的检查，勾选「判定过关」。",
+    detail: "从侧栏进班级，打开「检查」，选学科后新建。需要跟进补过时勾选「判定过关」。",
     action: (
       <Button asChild size="xs" variant="outline">
         <Link to="/checks" search={{ new: true }}>
@@ -38,7 +38,7 @@ const dailySteps = [
   },
   {
     title: "课后销账与记分",
-    detail: "在「待过关」给补过的学生点「已过关」销账；在「积分」给课堂表现加分或扣分。",
+    detail: "在该班「检查 → 待过关」给补过的学生销账，在「积分」记录课堂表现。",
     action: (
       <div className="flex flex-wrap gap-1.5">
         <Button asChild size="xs" variant="outline">
@@ -53,22 +53,26 @@ const dailySteps = [
 ] as const
 
 const pageDirectory = [
-  { to: "/", label: "今日", desc: "看各班待过关、今天的检查和数据备份状态。" },
-  { to: "/checks", label: "默写过关", desc: "新建和登记默写、背书、作业订正；进入检查后可编辑标题、日期和过关线。" },
+  { to: "/", label: "今天", desc: "按班查看今天的检查、待过关和最近考试。折叠状态会记在这个浏览器里。" },
+  {
+    to: "/checks",
+    label: "检查",
+    desc: "每班记住上次选的学科。新建默认沿用，可填写自定义学科，选全部学科时默认英语。",
+  },
   { to: "/pending", label: "待过关", desc: "按学生汇总未过关记录，补过后点「已过关」销账（原成绩保留）。" },
   { to: "/exams", label: "考试成绩", desc: "录入各科成绩，查看均分、及格率、进退步、临界生和同卷班级对比。" },
   { to: "/points", label: "积分", desc: "课上快速手动加扣分、管理常用原因，查看个人和小组积分及明细。" },
   {
     to: "/students",
-    label: "学生档案",
-    desc: "点学生姓名查看全部检查、考试、积分和谈话记录，可就地修改登记与手动积分。",
+    label: "学生",
+    desc: "跨班搜索姓名或学号，点姓名查看检查、考试、积分和谈话记录。班级页的「学生」只看该班。",
   },
   { to: "/settings", label: "数据与设置", desc: "导入名册、下载备份、调整自动积分规则、查看操作记录和 AI 助手令牌。" },
 ] as const
 
 const aiPrompts = [
-  "帮我登记今天 U3 默写：李明 95、王芳请假。",
-  "705 班现在谁还没过关？",
+  "帮我登记 705 班今天的英语 U3 默写：李明 95、王芳请假。",
+  "705 班数学现在谁还没过关？",
   "给第一组每人加 1 分，原因是课堂表现好。",
 ] as const
 
@@ -98,7 +102,7 @@ function GuidePage() {
     <div className="max-w-3xl space-y-6">
       <PageHeader
         title="使用说明"
-        subtitle="班级工作台帮你记默写、追待过关、算积分、存档案。所有数据只保存在你自己的电脑或服务器上。"
+        subtitle="从侧栏进入班级默认打开座位看板，也可切到概览、学生、检查、考试和积分。各班各科都可以登记和查看。"
       />
 
       <nav aria-label="本页目录" className="no-print flex flex-wrap gap-1.5 text-xs">
@@ -114,52 +118,48 @@ function GuidePage() {
         ))}
       </nav>
 
+      <SectionCard title="座位看板">
+        <p className="text-sm text-muted-foreground">
+          点学生卡片看成绩走势、待过关、近期积分和谈话记录，也可以直接加扣分。点「调整座位」后可拖动或依次点选两个座位，保存后可以撤销。
+        </p>
+      </SectionCard>
+
       <section id="daily" className="scroll-mt-4">
-        <SectionCard title="每天怎么用">
-          <div className="space-y-3 text-sm leading-relaxed">
-            <div>
-              <p className="mt-0.5 text-xs text-muted-foreground">按这 4 步走，五分钟就能上手。</p>
-            </div>
-            <ol className="space-y-2.5 text-sm">
-              {dailySteps.map((step, i) => (
-                <li key={step.title} className="flex items-start gap-3 rounded-md bg-muted/35 px-3 py-2.5">
-                  <span
-                    className="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-foreground text-xs font-medium text-primary-foreground tabular-nums"
-                    aria-hidden
-                  >
-                    {i + 1}
-                  </span>
-                  <div className="min-w-0 flex-1 space-y-1.5">
-                    <div className="font-medium text-foreground">{step.title}</div>
-                    <p className="text-muted-foreground leading-relaxed">{step.detail}</p>
-                    {step.action && <div className="no-print pt-0.5">{step.action}</div>}
-                  </div>
-                </li>
-              ))}
-            </ol>
-          </div>
+        <SectionCard title="每天怎么用" description="按这 4 步走，五分钟就能上手。">
+          <ol className="space-y-2.5 text-sm leading-relaxed">
+            {dailySteps.map((step, i) => (
+              <li key={step.title} className="flex items-start gap-3 rounded-lg bg-muted/35 px-3 py-2.5">
+                <span
+                  className="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-foreground text-xs font-medium text-primary-foreground tabular-nums"
+                  aria-hidden
+                >
+                  {i + 1}
+                </span>
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <div className="font-medium text-foreground">{step.title}</div>
+                  <p className="text-muted-foreground leading-relaxed">{step.detail}</p>
+                  {step.action && <div className="no-print pt-0.5">{step.action}</div>}
+                </div>
+              </li>
+            ))}
+          </ol>
         </SectionCard>
       </section>
 
       <section id="pages" className="scroll-mt-4">
-        <SectionCard title="各页面作用">
-          <div className="space-y-3 text-sm leading-relaxed">
-            <div>
-              <p className="mt-0.5 text-xs text-muted-foreground">点击名称可直接跳转。</p>
-            </div>
-            <dl className="divide-y">
-              {pageDirectory.map((item) => (
-                <div key={item.to} className="grid gap-1 py-2 first:pt-0 last:pb-0 sm:grid-cols-[7rem_1fr] sm:gap-3">
-                  <dt>
-                    <Link to={item.to} className={inlineLink}>
-                      {item.label}
-                    </Link>
-                  </dt>
-                  <dd className="text-muted-foreground leading-relaxed">{item.desc}</dd>
-                </div>
-              ))}
-            </dl>
-          </div>
+        <SectionCard title="各页面作用" description="点击名称可直接跳转。">
+          <dl className="divide-y text-sm leading-relaxed">
+            {pageDirectory.map((item) => (
+              <div key={item.to} className="grid gap-1 py-2.5 first:pt-0 last:pb-0 sm:grid-cols-[7rem_1fr] sm:gap-3">
+                <dt className="whitespace-nowrap">
+                  <Link to={item.to} className={inlineLink}>
+                    {item.label}
+                  </Link>
+                </dt>
+                <dd className="text-muted-foreground leading-relaxed">{item.desc}</dd>
+              </div>
+            ))}
+          </dl>
         </SectionCard>
       </section>
 
@@ -221,6 +221,9 @@ function GuidePage() {
       <section id="ai" className="scroll-mt-4">
         <SectionCard title="让 AI 助手帮忙（MCP 连接）">
           <div className="space-y-3 text-sm leading-relaxed">
+            <p className="text-sm text-muted-foreground">
+              告诉 AI 助手你负责哪些班、哪些科，它就能按职责汇报。班级或学科说不清时，助手会先问。
+            </p>
             <div>
               <p className="mt-1 text-muted-foreground">
                 把工作台接到支持 MCP 的 AI 助手（如 Cherry Studio、Claude
@@ -350,7 +353,7 @@ function CopyConfig({ title, value }: { title: string; value: object }) {
   }
 
   return (
-    <div className="overflow-hidden rounded-md border bg-muted/40">
+    <div className="overflow-hidden rounded-lg border bg-muted/40">
       <div className="flex items-center justify-between gap-2 border-b bg-muted/60 px-3 py-1.5">
         <span className="truncate text-xs font-medium text-muted-foreground">{title}</span>
         <Button size="xs" variant={copied ? "secondary" : "outline"} className="no-print shrink-0" onClick={handleCopy}>

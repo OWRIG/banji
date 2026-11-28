@@ -1,14 +1,17 @@
 import { createFileRoute, Link } from "@tanstack/react-router"
 import { cn } from "cn"
-import { useEffect, useState } from "react"
-import type { BriefSections } from "@/server/registry"
+import { ChevronDown } from "lucide-react"
+import { useEffect, useId, useState } from "react"
+import type { BriefSections, OpData } from "@/server/registry"
+import { ClassActivity } from "@/web/components/class-overview"
 import { PageHeader, QueryState, SectionCard } from "@/web/components/common"
 import { Badge } from "@/web/components/ui/badge"
 import { Button } from "@/web/components/ui/button"
+import { Card, CardContent } from "@/web/components/ui/card"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/web/components/ui/collapsible"
 import { authClient } from "@/web/lib/auth-client"
 import { useClasses } from "@/web/lib/class"
 import { useOp } from "@/web/lib/ops"
-import { webModules } from "@/web/modules"
 
 export const Route = createFileRoute("/")({ component: TodayPage })
 
@@ -24,43 +27,99 @@ function TodayPage() {
         return (
           <div className="space-y-6">
             <PageHeader
-              title="今日"
+              title="今天"
               subtitle={`${data.date} 星期${weekday[new Date(`${data.date}T00:00`).getDay()]}`}
-              actions={
-                <>
-                  {webModules.map((m) => m.HomeActions && <m.HomeActions key={m.id} />)}
-                  <Button asChild size="sm" variant="outline">
-                    <Link to="/points">加分 / 扣分</Link>
-                  </Button>
-                </>
-              }
             />
 
             <StartGuide first={data.sections.checks?.firstSteps} />
 
-            {webModules.map((m) => m.HomeCard && <m.HomeCard key={m.id} brief={data} />)}
+            <div className="grid gap-4">
+              {data.byClass.map((summary) => (
+                <TodayClass key={summary.class.code} summary={summary} />
+              ))}
+            </div>
 
-            <SectionCard
-              title={<>数据备份 {staleBackup && <Badge variant="outline">需要关注</Badge>}</>}
-              actions={
-                <Button asChild variant="outline">
+            <Card size="sm" className="min-w-0">
+              <CardContent className="flex flex-wrap items-center justify-between gap-3">
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2 font-medium">
+                    <span>数据备份</span>
+                    {staleBackup && <Badge variant="warning">需要关注</Badge>}
+                  </div>
+                  <p className="text-xs text-muted-foreground tabular-nums">
+                    {lastBackup
+                      ? `最近一次 ${new Date(lastBackup.createdAt).toLocaleString("zh-CN", { hour12: false })}（服务开着时每天自动备份一次）`
+                      : "还没有备份（服务开着时每天自动备份一次）"}
+                  </p>
+                </div>
+                <Button asChild size="sm" variant="outline" className="no-print shrink-0">
                   <Link to="/settings" hash="backup" hashScrollIntoView>
                     管理备份
                   </Link>
                 </Button>
-              }
-            >
-              <p className="text-muted-foreground">
-                {lastBackup
-                  ? `最近一次 ${new Date(lastBackup.createdAt).toLocaleString("zh-CN", { hour12: false })}`
-                  : "还没有备份"}
-                <span>（服务开着时每天自动备份一次）</span>
-              </p>
-            </SectionCard>
+              </CardContent>
+            </Card>
           </div>
         )
       }}
     </QueryState>
+  )
+}
+
+function TodayClass({ summary }: { summary: OpData<"brief.today">["byClass"][number] }) {
+  const { class: klass, sections } = summary
+  const headingId = useId()
+  const key = `banji.today.open.${klass.code}`
+  const [open, setOpen] = useState(() => localStorage.getItem(key) !== "false")
+  const pending = sections.checks?.pending.length ?? 0
+  const awaiting = sections.checks?.todayChecks.reduce((n, c) => n + Number(!!c.unrecorded), 0) ?? 0
+  return (
+    <Card className="min-w-0 gap-0 py-0">
+      <Collapsible
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next)
+          localStorage.setItem(key, String(next))
+        }}
+      >
+        <div className="flex min-w-0 items-center gap-2 px-3 py-1 sm:px-4">
+          <h2 className="min-w-0 flex-1">
+            <CollapsibleTrigger asChild>
+              <Button
+                aria-labelledby={headingId}
+                aria-describedby={`${headingId}-summary`}
+                variant="ghost"
+                className="group h-auto min-h-11 w-full justify-start gap-2 px-1.5 py-2 text-left hover:bg-muted/50 aria-expanded:bg-transparent aria-expanded:hover:bg-muted/50"
+              >
+                <ChevronDown
+                  aria-hidden
+                  className="size-4 shrink-0 text-muted-foreground transition-transform group-data-[state=closed]:-rotate-90"
+                />
+                <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1">
+                  <span id={headingId} className="text-base font-semibold whitespace-nowrap">
+                    {klass.name}
+                  </span>
+                  <span id={`${headingId}-summary`} className="flex flex-wrap items-center gap-1.5">
+                    {awaiting > 0 && <Badge variant="secondary">{awaiting} 场待登记</Badge>}
+                    {pending > 0 && <Badge variant="warning">{pending} 条待过关</Badge>}
+                  </span>
+                </span>
+              </Button>
+            </CollapsibleTrigger>
+          </h2>
+          <Button asChild size="sm" variant="outline" className="no-print shrink-0">
+            <Link to="/classes/$code" params={{ code: klass.code }}>
+              进入班级
+            </Link>
+          </Button>
+        </div>
+        <CollapsibleContent>
+          <CardContent className="border-t pt-4 pb-5">
+            <ClassActivity code={klass.code} sections={sections} />
+          </CardContent>
+        </CollapsibleContent>
+      </Collapsible>
+    </Card>
   )
 }
 
@@ -104,14 +163,14 @@ function StartGuide({ first }: { first?: NonNullable<BriefSections["checks"]>["f
     ...(first
       ? [
           {
-            title: "新建一场默写",
-            hint: "选好班级和过关方式，课前建好",
+            title: "新建一场检查",
+            hint: "选好班级、学科和过关方式",
             done: first.checkId != null,
             renderAction: (isNext: boolean) =>
               imported ? (
                 <Button asChild size="xs" variant={isNext ? "default" : "outline"}>
                   <Link to="/checks" search={{ new: true }}>
-                    新建默写
+                    新建检查
                   </Link>
                 </Button>
               ) : (
@@ -127,7 +186,7 @@ function StartGuide({ first }: { first?: NonNullable<BriefSections["checks"]>["f
             renderAction: (isNext: boolean) =>
               first.checkId == null ? (
                 <Button size="xs" variant="outline" disabled>
-                  需先新建默写
+                  需先新建检查
                 </Button>
               ) : (
                 <Button asChild size="xs" variant={isNext ? "default" : "outline"}>

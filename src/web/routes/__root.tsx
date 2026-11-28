@@ -1,16 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query"
-import { createRootRoute, Link, Navigate, Outlet, useLocation } from "@tanstack/react-router"
-import {
-  BookOpen,
-  ClipboardCheck,
-  ClipboardList,
-  GraduationCap,
-  LayoutDashboard,
-  LogOut,
-  Settings,
-  Star,
-  Users,
-} from "lucide-react"
+import { createRootRoute, Link, Navigate, Outlet, useLocation, useMatch } from "@tanstack/react-router"
+import { BookOpen, GraduationCap, LayoutDashboard, LogOut, School, Settings, Users } from "lucide-react"
 import { type CSSProperties, useEffect } from "react"
 import { Empty } from "@/web/components/common"
 import {
@@ -42,8 +32,7 @@ import {
 import { Toaster } from "@/web/components/ui/sonner"
 import { TooltipProvider } from "@/web/components/ui/tooltip"
 import { authClient } from "@/web/lib/auth-client"
-import { useOp } from "@/web/lib/ops"
-import { webModules } from "@/web/modules"
+import { type ClassSummary, useClasses } from "@/web/lib/class"
 
 export const Route = createRootRoute({
   component: RootLayout,
@@ -51,7 +40,7 @@ export const Route = createRootRoute({
     <Empty
       action={
         <Button asChild size="sm" variant="outline">
-          <Link to="/">返回今日</Link>
+          <Link to="/">返回今天</Link>
         </Button>
       }
     >
@@ -60,31 +49,16 @@ export const Route = createRootRoute({
   ),
 })
 
-// 导航：日常教学入口 + 系统设置与帮助（桌面端用细线分隔）
-const dailyCoreNav = [
-  { to: "/points", label: "积分" },
-  { to: "/students", label: "学生档案" },
+const todayNav = [{ to: "/", label: "今天", icon: LayoutDashboard }] as const
+const supportNav = [
+  { to: "/students", label: "学生", icon: Users },
+  { to: "/guide", label: "使用说明", icon: BookOpen },
+  { to: "/settings", label: "设置", icon: Settings },
 ] as const
 
-const auxNav = [
-  { to: "/settings", label: "数据与设置" },
-  { to: "/guide", label: "使用说明" },
-] as const
+type NavItem = (typeof todayNav)[number] | (typeof supportNav)[number]
 
-const navIcons = {
-  "/": LayoutDashboard,
-  "/checks": ClipboardCheck,
-  "/pending": ClipboardList,
-  "/exams": GraduationCap,
-  "/points": Star,
-  "/students": Users,
-  "/settings": Settings,
-  "/guide": BookOpen,
-}
-
-type NavItem = NonNullable<(typeof webModules)[number]["nav"]>[number]
-
-function isCurrent(pathname: string, to: string | undefined) {
+function isCurrent(pathname: string, to: string) {
   return pathname === to || (to !== "/" && pathname.startsWith(`${to}/`))
 }
 
@@ -96,7 +70,7 @@ function NavGroup({ label, items, pathname }: { label: string; items: readonly N
       <SidebarGroupContent>
         <SidebarMenu>
           {items.map((item) => {
-            const Icon = navIcons[item.to as keyof typeof navIcons]
+            const Icon = item.icon
             return (
               <SidebarMenuItem key={item.to}>
                 <SidebarMenuButton
@@ -106,7 +80,7 @@ function NavGroup({ label, items, pathname }: { label: string; items: readonly N
                   className="max-md:min-h-11 data-active:bg-sidebar-primary/10 data-active:text-sidebar-primary"
                 >
                   <Link to={item.to} activeOptions={{ exact: item.to === "/" }} onClick={() => setOpenMobile(false)}>
-                    {Icon && <Icon aria-hidden />}
+                    <Icon aria-hidden />
                     <span>{item.label}</span>
                   </Link>
                 </SidebarMenuButton>
@@ -119,14 +93,45 @@ function NavGroup({ label, items, pathname }: { label: string; items: readonly N
   )
 }
 
+function ClassNav({ classes, code }: { classes: ClassSummary[]; code?: string }) {
+  const { setOpenMobile } = useSidebar()
+  if (!classes.length) return null
+  return (
+    <SidebarGroup>
+      <SidebarGroupLabel>班级</SidebarGroupLabel>
+      <SidebarGroupContent>
+        <SidebarMenu>
+          {classes.map((klass) => (
+            <SidebarMenuItem key={klass.code}>
+              <SidebarMenuButton
+                asChild
+                isActive={code === klass.code}
+                tooltip={klass.name}
+                className="max-md:min-h-11 data-active:bg-sidebar-primary/10 data-active:text-sidebar-primary"
+              >
+                <Link to="/classes/$code" params={{ code: klass.code }} onClick={() => setOpenMobile(false)}>
+                  <School aria-hidden />
+                  <span>{klass.name}</span>
+                </Link>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          ))}
+        </SidebarMenu>
+      </SidebarGroupContent>
+    </SidebarGroup>
+  )
+}
+
 function WorkspaceSidebar({
   appName,
-  primaryNav,
+  classes,
+  code,
   pathname,
   signOut,
 }: {
   appName: string
-  primaryNav: NavItem[]
+  classes: ClassSummary[]
+  code?: string
   pathname: string
   signOut: () => Promise<void>
 }) {
@@ -149,8 +154,9 @@ function WorkspaceSidebar({
       </SidebarHeader>
       <SidebarContent>
         <nav aria-label="主导航">
-          <NavGroup label="教学" items={primaryNav} pathname={pathname} />
-          <NavGroup label="工作台" items={auxNav} pathname={pathname} />
+          <NavGroup label="教学" items={todayNav} pathname={pathname} />
+          <ClassNav classes={classes} code={code} />
+          <NavGroup label="工作台" items={supportNav} pathname={pathname} />
         </nav>
       </SidebarContent>
       <SidebarFooter>
@@ -167,7 +173,7 @@ function WorkspaceSidebar({
   )
 }
 
-function SiteHeader({ current, pathname, appName }: { current?: NavItem; pathname: string; appName: string }) {
+function SiteHeader({ current, pathname, label }: { current?: NavItem; pathname: string; label: string }) {
   const detail = pathname !== current?.to && current?.to !== undefined
   const detailLabel = current?.to === "/students" ? "档案详情" : "记录详情"
   return (
@@ -177,20 +183,22 @@ function SiteHeader({ current, pathname, appName }: { current?: NavItem; pathnam
         orientation="vertical"
         className="mr-2 data-[orientation=vertical]:h-4 data-[orientation=vertical]:self-center"
       />
-      <Breadcrumb>
-        <BreadcrumbList>
+      <Breadcrumb className="min-w-0">
+        <BreadcrumbList className="flex-nowrap">
           {detail && (
             <>
-              <BreadcrumbItem>
+              <BreadcrumbItem className="shrink-0">
                 <BreadcrumbLink asChild>
-                  <Link to={current.to}>{current.label}</Link>
+                  <Link to={current.to} className="whitespace-nowrap">
+                    {current.label}
+                  </Link>
                 </BreadcrumbLink>
               </BreadcrumbItem>
-              <BreadcrumbSeparator />
+              <BreadcrumbSeparator className="shrink-0" />
             </>
           )}
-          <BreadcrumbItem>
-            <BreadcrumbPage>{detail ? detailLabel : (current?.label ?? appName)}</BreadcrumbPage>
+          <BreadcrumbItem className="min-w-0">
+            <BreadcrumbPage className="truncate">{detail ? detailLabel : (current?.label ?? label)}</BreadcrumbPage>
           </BreadcrumbItem>
         </BreadcrumbList>
       </Breadcrumb>
@@ -202,8 +210,9 @@ function RootLayout() {
   const { data: session, isPending } = authClient.useSession()
   const pathname = useLocation({ select: (location) => location.pathname })
   const queryClient = useQueryClient()
-  const moduleList = useOp("modules.list", {})
-  const enabled = new Set((moduleList.data ?? []).filter((m) => m.enabled).map((m) => m.id as string))
+  const classes = useClasses()
+  const code = useMatch({ from: "/classes/$code", shouldThrow: false })?.params.code
+  const search = useLocation({ select: (location) => location.search })
   const teacher = session?.user.id
   // 工作台名称跟着老师的称呼走：称呼是「杨老师」就叫「杨老师工作台」
   const appName = session?.user.name?.trim() ? `${session.user.name.trim()}工作台` : "班级工作台"
@@ -211,15 +220,11 @@ function RootLayout() {
     document.title = appName
   }, [appName])
   useEffect(() => {
-    if (teacher && (pathname === "/pending" || pathname === "/points")) {
-      localStorage.setItem(`banji.start.${teacher}${pathname}`, "true")
-    }
-  }, [pathname, teacher])
-  const primaryNav: NavItem[] = [
-    { to: "/", label: "今日" },
-    ...webModules.filter((m) => enabled.has(m.id)).flatMap((m) => m.nav ?? []),
-    ...dailyCoreNav,
-  ]
+    if (!teacher || !code) return
+    if (search.tab === "points") localStorage.setItem(`banji.start.${teacher}/points`, "true")
+    if (search.tab === "checks" && search.view === "pending")
+      localStorage.setItem(`banji.start.${teacher}/pending`, "true")
+  }, [code, search.tab, search.view, teacher])
 
   if (isPending) return null
   if (!session)
@@ -238,13 +243,21 @@ function RootLayout() {
     queryClient.clear() // 清掉上一个用户的数据缓存
   }
 
-  const current = [...primaryNav, ...auxNav].find((item) => isCurrent(pathname, item.to))
+  const current = [...todayNav, ...supportNav].find((item) => isCurrent(pathname, item.to))
+  const className = classes.data?.find((klass) => klass.code === code)?.name
+  const detail = pathname.startsWith("/checks/") ? "检查详情" : pathname.startsWith("/exams/") ? "考试详情" : undefined
   return (
     <TooltipProvider>
       <SidebarProvider style={{ "--sidebar-width": "14rem" } as CSSProperties}>
-        <WorkspaceSidebar appName={appName} primaryNav={primaryNav} pathname={pathname} signOut={signOut} />
+        <WorkspaceSidebar
+          appName={appName}
+          classes={classes.data ?? []}
+          code={code}
+          pathname={pathname}
+          signOut={signOut}
+        />
         <SidebarInset className="min-w-0 print:m-0! print:rounded-none print:shadow-none">
-          <SiteHeader current={current} pathname={pathname} appName={appName} />
+          <SiteHeader current={current} pathname={pathname} label={className ?? detail ?? appName} />
           <div className="mx-auto w-full min-w-0 max-w-screen-2xl px-4 py-5 lg:px-6 lg:py-6 print:max-w-none print:p-0">
             <Outlet />
           </div>

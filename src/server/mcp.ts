@@ -4,9 +4,11 @@ import { availableOps, disabledModules, modules } from "./registry"
 
 // 把业务操作注册成 MCP 工具。stdio（banji mcp）和 HTTP（/mcp）共用这一份。
 
-const baseInstructions = `这是一位老师的「班级工作台」，记录班级名册、默写/背书等检查、待过关名单和学生积分。
+const baseInstructions = `这是一位老师的「班主任工作台」。各班各科都可以登记和查看检查、待过关、考试成绩，也可管理班级名册和积分。
 
 使用约定：
+- 系统不管理老师在各班的职责。先了解并记住老师负责哪些班、哪些科，班级列表的 roles 只作参考。汇报时按老师的实际职责取舍。
+- 班级或学科有歧义时先问老师，不要猜。新建检查省略学科时默认为英语；列出检查和待过关省略学科时查看全部。
 - 学生可以直接用姓名或学号指代；有重名或对不上时工具会报错并列出候选，请让老师确认，不要猜。
 - 写操作执行后会返回 changesetId，老师说“撤销”时调用 undo。
 - 危险操作（导入名册、删除检查）第一次调用只返回预览和 confirm 码：把预览讲给老师听，老师确认后再带 confirm 调用。
@@ -14,7 +16,7 @@ const baseInstructions = `这是一位老师的「班级工作台」，记录班
 - 检查默认不判定过关，只记录结果；老师要求过关时才设 requirePass（分数看过关线，默认 80；快速标记为“未过”或分等级不到“全背”时进入待过关）。背书默认用快速标记（mark，勾选记为“过”），也可显式选分等级（level：抄书/读书/背部分/全背）；支持 checks_createBatch 一次给多个班级建检查。
 - 统计口径：“请假”不计入达标率；判定过关的检查里，未达标且没销账的记录就是待过关名单。
 - 成绩、积分排名只供老师本人参考，不要建议公开排名，也不要把学生信息发到其他服务。
-- 每天开始工作时可以先调用 brief_today。`
+- 每天开始工作时可以先调用 brief_today，按需传 class、subject 查看对应班级和学科。`
 
 const kindHint = {
   read: "【只读】",
@@ -76,7 +78,7 @@ export async function createMcpServer(actor: string) {
           role: "user",
           content: {
             type: "text",
-            text: "请用 brief_today、checks_list、pending_list、points_leaderboard（period=week）汇总本周情况，写一份简短周报：各班默写达标率变化、仍待过关的学生（特别是欠了多场的）、积分前几名和扣分较多的学生，最后给出下周需要重点关注的 3~5 件事。只给老师本人看，不要出现公开排名的建议。",
+            text: "请用 brief_today、checks_list、pending_list、points_leaderboard（period=week）汇总本周情况，写一份简短周报：先确认这次周报的班级和学科，再按老师职责汇总检查达标率变化、仍待过关的学生（特别是欠了多场的）、积分前几名和扣分较多的学生，最后给出下周需要重点关注的 3~5 件事。只给老师本人看，不要出现公开排名的建议。",
           },
         },
       ],

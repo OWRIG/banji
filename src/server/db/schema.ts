@@ -232,3 +232,5 @@ export const accountRelations = relations(account, ({ one }) => ({
 export * from "@/modules/checks/schema"
 export * from "@/modules/exams/schema"
 export * from "@/modules/notes/schema"
+
+export * from "@/modules/seats/schema"

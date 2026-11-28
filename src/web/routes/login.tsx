@@ -88,7 +88,7 @@ function LoginPage() {
                   />
                 </Field>
                 {error && (
-                  <p role="alert" className="text-sm text-muted-foreground">
+                  <p role="alert" className="text-sm text-destructive">
                     {error}
                   </p>
                 )}

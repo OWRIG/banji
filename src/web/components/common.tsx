@@ -9,16 +9,30 @@ import { Input } from "@/web/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/web/components/ui/select"
 import { Skeleton } from "@/web/components/ui/skeleton"
 import { ToggleGroup, ToggleGroupItem } from "@/web/components/ui/toggle-group"
-import { useCurrentClass } from "@/web/lib/class"
 
-export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
+export function PageHeader({
+  title,
+  subtitle,
+  actions,
+  level = 1,
+}: {
+  title: string
+  subtitle?: ReactNode
+  actions?: ReactNode
+  level?: 1 | 2
+}) {
+  const Heading = level === 1 ? "h1" : "h2"
   return (
     <div className="mb-5 flex flex-col gap-3 sm:mb-6 sm:flex-row sm:items-start sm:justify-between">
       <div className="min-w-0">
-        <h1 className="wrap-anywhere text-2xl font-semibold tracking-tight sm:text-3xl">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-muted-foreground">{subtitle}</p>}
+        <Heading
+          className={cn("text-balance font-semibold tracking-tight", level === 1 ? "text-2xl sm:text-3xl" : "text-lg")}
+        >
+          {title}
+        </Heading>
+        {subtitle && <div className="mt-1 text-sm text-muted-foreground">{subtitle}</div>}
       </div>
-      {actions && <div className="no-print flex min-w-0 flex-wrap items-center gap-2 sm:justify-end">{actions}</div>}
+      {actions && <div className="no-print flex shrink-0 flex-wrap items-center gap-2 sm:justify-end">{actions}</div>}
     </div>
   )
 }
@@ -39,20 +53,20 @@ export function SectionCard({
   return (
     <Card className={cn("min-w-0", className)}>
       <CardHeader>
-        <CardTitle>
+        <CardTitle className="min-w-0">
           <h2>{title}</h2>
         </CardTitle>
-        {description && <CardDescription>{description}</CardDescription>}
-        {actions && <CardAction className="no-print">{actions}</CardAction>}
+        {description && <CardDescription className="min-w-0">{description}</CardDescription>}
+        {actions && <CardAction className="no-print shrink-0">{actions}</CardAction>}
       </CardHeader>
-      <CardContent>{children}</CardContent>
+      <CardContent className="min-w-0">{children}</CardContent>
     </Card>
   )
 }
 
 export function StudentSearch({ value, onChange }: { value: string; onChange: (value: string) => void }) {
   return (
-    <div className="relative w-48 max-w-full">
+    <div className="relative min-w-40 flex-1 sm:w-52 sm:flex-none">
       <SearchIcon
         className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground"
         aria-hidden
@@ -83,7 +97,7 @@ export function StudentSearch({ value, onChange }: { value: string; onChange: (v
 
 export function Empty({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
-    <EmptyRoot className="border py-8 md:p-8">
+    <EmptyRoot className="rounded-lg border bg-muted/20 py-8 md:p-8">
       <EmptyHeader>
         <EmptyDescription>{children}</EmptyDescription>
       </EmptyHeader>
@@ -168,45 +182,15 @@ export function PointDirection({ value, onChange }: { value: -1 | 1; onChange: (
   )
 }
 
-/** 班级切换：所有按班查看的页面共用，选择会被记住 */
-export function ClassTabs({
-  allowAll,
-  value,
-  onChange,
-}: {
-  allowAll?: boolean
-  value?: string | null
-  onChange?: (code: string | null) => void
-}) {
-  const { classes, current, setCode } = useCurrentClass()
-  const selected = value !== undefined ? value : (current?.code ?? null)
-  const pick = (code: string | null) => {
-    if (code) setCode(code)
-    onChange?.(code)
-  }
-  if (classes.length < 2 && !allowAll) return null
-  return (
-    <div className="no-print mb-4">
-      <ChoiceGroup
-        label="班级"
-        value={selected ?? NONE}
-        options={[
-          ...(allowAll ? [{ value: NONE, label: "全部" }] : []),
-          ...classes.map((c) => ({ value: c.code, label: c.name })),
-        ]}
-        onChange={(code) => pick(code === NONE ? null : code)}
-      />
-    </div>
-  )
-}
-
 export function Stat({ label, value, warning }: { label: string; value: ReactNode; warning?: boolean }) {
   return (
-    <Card size="sm" className="gap-1">
+    <Card size="sm" className="min-w-26 shrink-0 gap-1 overflow-visible">
       <CardHeader>
         <CardDescription className="text-xs whitespace-nowrap">{label}</CardDescription>
       </CardHeader>
-      <CardContent className={cn("text-lg font-semibold tracking-tight tabular-nums", warning && "text-warning")}>
+      <CardContent
+        className={cn("text-xl font-semibold tracking-tight whitespace-nowrap tabular-nums", warning && "text-warning")}
+      >
         {value}
       </CardContent>
     </Card>
@@ -216,7 +200,15 @@ export function Stat({ label, value, warning }: { label: string; value: ReactNod
 /** 积分显示：+3 / -1 / 0 */
 export function Delta({ n, className }: { n: number; className?: string }) {
   return (
-    <span className={cn("tabular-nums", n > 0 && "text-success", n < 0 && "text-destructive", className)}>
+    <span
+      className={cn(
+        "whitespace-nowrap tabular-nums",
+        n > 0 && "text-success",
+        n < 0 && "text-destructive",
+        n === 0 && "text-muted-foreground",
+        className,
+      )}
+    >
       {n > 0 ? `+${n}` : n}
     </span>
   )
@@ -246,7 +238,11 @@ export function Picker({
 }) {
   return (
     <Select value={value === "" ? NONE : value} onValueChange={(v) => onChange(v === NONE ? "" : v)}>
-      <SelectTrigger id={id} aria-label={label} className={cn("max-w-full max-md:min-h-10", className)}>
+      <SelectTrigger
+        id={id}
+        aria-label={label}
+        className={cn("max-w-full whitespace-nowrap max-md:min-h-10", className)}
+      >
         <SelectValue />
       </SelectTrigger>
       <SelectContent position="popper" align="start">

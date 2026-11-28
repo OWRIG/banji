@@ -1,9 +1,10 @@
-import { and, desc, eq, lt, ne, or } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, lt, ne, or } from "drizzle-orm"
 import { z } from "zod"
 import { activeStudents } from "@/modules/roster/ops"
 import { classRef, confirmField, defineOp, OpError, studentRef } from "@/server/core/define"
 import { syncAutoPoints } from "@/server/core/points-engine"
 import { resolveClass, resolveOptionalClass, resolveStudents } from "@/server/core/resolve"
+import { DEFAULT_SUBJECT, normalizeSubject, subjectRef } from "@/server/core/subjects"
 import { db } from "@/server/db"
 import { classes } from "@/server/db/schema"
 import { examAwards, examScores, exams } from "./schema"
@@ -14,6 +15,7 @@ import {
   examTypes,
   fullOf,
   hasTotal,
+  latestExamTrends,
   mainSubject,
   PASS_RATE,
   parseScoreValue,
@@ -44,12 +46,7 @@ const dateField = z
 const subjectsField = z
   .array(
     z.object({
-      name: z
-        .string()
-        .trim()
-        .min(1)
-        .max(20)
-        .refine((n) => n !== TOTAL, `「${TOTAL}」会自动计算，不用作为科目`),
+      name: subjectRef.max(20).refine((n) => n !== TOTAL, `「${TOTAL}」会自动计算，不用作为科目`),
       full: z.number().positive().default(100).describe("满分"),
       inTotal: z.boolean().default(true).describe("是否计入总分"),
     }),
@@ -57,7 +54,26 @@ const subjectsField = z
   .min(1)
   .refine((xs) => new Set(xs.map((x) => x.name)).size === xs.length, "科目名称重复")
   .describe("科目列表，例如 [{name:'语文',full:100},{name:'数学',full:120},{name:'英语',full:100}]")
-const subjectField = z.string().trim().min(1).optional().describe(`科目名，或「${TOTAL}」。只有一个科目时可以不填`)
+const subjectField = subjectRef
+  .optional()
+  .describe(`${subjectRef.description} 也可填「${TOTAL}」。省略时用总分或第一科。`)
+
+function matchingSubjects(subjects: Subject[], name: string) {
+  const normalized = normalizeSubject(name)
+  return subjects.filter((s) => normalizeSubject(s.name) === normalized)
+}
+
+function subjectsForWrite(input: Subject[], existing: Subject[] = []) {
+  const subjects = input.map((sub) => {
+    // 已有成绩以旧科目名为键，保留已经存在的名字。
+    const exact = existing.find((s) => s.name === sub.name)
+    const matches = matchingSubjects(existing, sub.name)
+    const name = exact?.name ?? (matches.length === 1 ? matches[0].name : normalizeSubject(sub.name))
+    return { ...sub, name }
+  })
+  if (new Set(subjects.map((s) => s.name)).size !== subjects.length) throw new OpError(400, "科目名称重复")
+  return subjects
+}
 
 export async function resolveExam(ref: string | number, classId?: number) {
   const rows = await db
@@ -79,13 +95,20 @@ export async function resolveExam(ref: string | number, classId?: number) {
 function pickSubject(exam: Exam, subject: string | undefined) {
   if (!subject) return mainSubject(exam.subjects)
   if ((subject === TOTAL && hasTotal(exam.subjects)) || exam.subjects.some((s) => s.name === subject)) return subject
+  const matches = matchingSubjects(exam.subjects, subject)
+  if (matches.length === 1) return matches[0].name
+  if (matches.length > 1)
+    throw new OpError(
+      400,
+      `「${exam.title}」有多个同名科目，请使用完整科目名：${matches.map((s) => s.name).join("、")}`,
+    )
   const options = [...exam.subjects.map((s) => s.name), ...(hasTotal(exam.subjects) ? [TOTAL] : [])]
   throw new OpError(400, `「${exam.title}」没有科目「${subject}」，可选：${options.join("、")}`)
 }
 
 /** 一场考试的成绩表：每个学生每科的成绩、总分、名次 */
-export async function examMatrix(exam: Exam) {
-  const roster = await activeStudents(exam.classId)
+export async function examMatrix(exam: Exam, classRoster?: Awaited<ReturnType<typeof activeStudents>>) {
+  const roster = classRoster ?? (await activeStudents(exam.classId))
   const rows = await db.select().from(examScores).where(eq(examScores.examId, exam.id))
   const cells = new Map<number, Record<string, ScoreRow>>()
   for (const r of rows) cells.set(r.studentId, { ...cells.get(r.studentId), [r.subject]: r })
@@ -113,15 +136,120 @@ export async function examMatrix(exam: Exam) {
 
 type Matrix = Awaited<ReturnType<typeof examMatrix>>
 
-function statsOf(exam: Exam, m: Matrix) {
-  return m.subjects.map((subject) => ({
+function examHistoryEntry(exam: Exam, matrix: Matrix, studentId: number) {
+  const subject = mainSubject(exam.subjects)
+  const score = matrix.value(studentId, subject)
+  const full = fullOf(exam.subjects, subject)
+  return {
+    examId: exam.id,
+    title: exam.title,
+    date: exam.date,
+    type: exam.type,
     subject,
-    full: fullOf(exam.subjects, subject),
+    score,
+    full,
+    rate: score == null ? null : score / full,
+    rank: matrix.ranks.get(subject)?.get(studentId) ?? null,
+    classSize: matrix.roster.length,
+    subjects: exam.subjects.map((sub) => ({
+      name: sub.name,
+      full: sub.full,
+      score: matrix.value(studentId, sub.name),
+      status: matrix.cells.get(studentId)?.[sub.name]?.status ?? null,
+    })),
+  }
+}
+
+export async function examProfile({ studentId }: { studentId: number }) {
+  const taken = await db
+    .selectDistinct({ examId: examScores.examId })
+    .from(examScores)
+    .where(eq(examScores.studentId, studentId))
+  if (taken.length === 0) return { history: [] }
+  const list = await db
+    .select()
+    .from(exams)
+    .where(
+      inArray(
+        exams.id,
+        taken.map((t) => t.examId),
+      ),
+    )
+    .orderBy(asc(exams.date), asc(exams.id))
+  const history = []
+  for (const exam of list) history.push(examHistoryEntry(exam, await examMatrix(exam), studentId))
+  return { history }
+}
+
+export const studentExamTrends = defineOp({
+  name: "exams.studentTrends",
+  title: "班级学生成绩变化",
+  description:
+    "批量查看本班学生最近一次有分数的考试和各科最近成绩。同科得分率与上一场的差值以百分点返回；没有上一次时 change 为 null。",
+  kind: "read",
+  input: z.object({ class: classRef }),
+  run: async (_ctx, input) => {
+    const cls = await resolveClass(input.class)
+    const roster = await activeStudents(cls.id)
+    const history = new Map(roster.map((s) => [s.id, [] as ReturnType<typeof examHistoryEntry>[]]))
+    const list = await db.select().from(exams).where(eq(exams.classId, cls.id)).orderBy(asc(exams.date), asc(exams.id))
+    for (const exam of list) {
+      const matrix = await examMatrix(exam, roster)
+      for (const studentId of matrix.cells.keys())
+        history.get(studentId)?.push(examHistoryEntry(exam, matrix, studentId))
+    }
+    return [...history].map(([studentId, entries]) => ({ studentId, ...latestExamTrends(entries) }))
+  },
+})
+
+function statsFor(exam: Exam, m: Matrix, subject: string) {
+  const full = fullOf(exam.subjects, subject)
+  return {
+    subject,
+    full,
     ...scoreStats(
-      fullOf(exam.subjects, subject),
+      full,
       m.roster.map((s) => m.value(s.id, subject)),
     ),
-  }))
+  }
+}
+
+function statsOf(exam: Exam, m: Matrix) {
+  return m.subjects.map((subject) => statsFor(exam, m, subject))
+}
+
+export async function examBrief({ classId, subject }: { classId?: number; subject?: string }) {
+  if (classId === undefined) return
+  const rows = await db.select().from(exams).where(eq(exams.classId, classId)).orderBy(desc(exams.date), desc(exams.id))
+  const recent: { id: number; title: string; date: string | null; subjects: string[] }[] = []
+  const latestBySubject = []
+  const seen = new Set<string>()
+  for (const exam of rows) {
+    const selected = subject ? matchingSubjects(exam.subjects, subject) : exam.subjects
+    if (selected.length === 0) continue
+    if (recent.length < 3)
+      recent.push({ id: exam.id, title: exam.title, date: exam.date, subjects: selected.map((s) => s.name) })
+    const fresh = selected
+      .map((sub) => ({
+        sub,
+        // 历史考试可能留有两个能规整到同一学科的原名，这种情况各自保留。
+        name: matchingSubjects(exam.subjects, sub.name).length > 1 ? sub.name : normalizeSubject(sub.name),
+      }))
+      .filter(({ name }) => !seen.has(name))
+    if (fresh.length === 0) continue
+    const matrix = await examMatrix(exam)
+    for (const { sub, name } of fresh) {
+      seen.add(name)
+      latestBySubject.push({
+        id: exam.id,
+        title: exam.title,
+        date: exam.date,
+        ...statsFor(exam, matrix, sub.name),
+        subject: name,
+      })
+    }
+  }
+  return { recent, latestBySubject }
 }
 
 /** 同班、在这场之前的最近一场考试 */
@@ -210,7 +338,9 @@ export const createExam = defineOp({
     const refs = Array.isArray(input.class) ? input.class : [input.class]
     const list = []
     for (const ref of refs) list.push(await resolveClass(ref))
-    const subjects: Subject[] = input.subjects ?? [{ name: "英语", full: 100, inTotal: true }]
+    const subjects = input.subjects
+      ? subjectsForWrite(input.subjects)
+      : [{ name: DEFAULT_SUBJECT, full: 100, inTotal: true }]
     const paperGroup = input.paperGroup || (list.length > 1 ? input.title : null)
     const created = []
     for (const cls of list) {
@@ -252,14 +382,15 @@ export const updateExam = defineOp({
   run: async (ctx, input) => {
     const cls = await resolveOptionalClass(input.class)
     const exam = await resolveExam(input.exam, cls?.id)
-    if (input.subjects) {
-      const keep = new Set(input.subjects.map((s) => s.name))
+    const subjects = input.subjects && subjectsForWrite(input.subjects, exam.subjects)
+    if (subjects) {
+      const keep = new Set(subjects.map((s) => s.name))
       const used = await db.select().from(examScores).where(eq(examScores.examId, exam.id))
       const lost = [...new Set(used.filter((r) => r.subject !== TOTAL && !keep.has(r.subject)).map((r) => r.subject))]
       if (lost.length) throw new OpError(409, `科目 ${lost.join("、")} 已经有成绩，不能删除；先清除这些成绩`)
     }
-    const { exam: _e, class: _c, ...set } = input
-    const updated = await ctx.update(exams, exam.id, set)
+    const { exam: _e, class: _c, subjects: _s, ...set } = input
+    const updated = await ctx.update(exams, exam.id, { ...set, ...(subjects ? { subjects } : {}) })
     ctx.summary = `修改考试「${updated?.title}」`
     return updated
   },

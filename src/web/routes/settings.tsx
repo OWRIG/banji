@@ -99,7 +99,12 @@ function NameSection() {
           <FieldLabel htmlFor="teacher-name">老师称呼</FieldLabel>
           <Input id="teacher-name" value={value} onChange={(e) => setName(e.target.value)} maxLength={20} />
         </Field>
-        <Button type="submit" size="sm" disabled={saving || !value.trim() || value.trim() === current}>
+        <Button
+          type="submit"
+          size="sm"
+          variant="outline"
+          disabled={saving || !value.trim() || value.trim() === current}
+        >
           保存称呼
         </Button>
       </form>
@@ -141,15 +146,16 @@ function BackupSection() {
           rows.length === 0 ? (
             <p className="text-sm text-muted-foreground">还没有备份，点上方「立即备份」生成第一份。</p>
           ) : (
-            <ul className="max-h-48 divide-y overflow-auto rounded-md border text-sm">
+            <ul className="max-h-48 divide-y overflow-auto rounded-lg border text-sm">
               {rows.map((b) => (
-                <li
-                  key={b.name}
-                  className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5 px-3 py-1.5 text-muted-foreground"
-                >
-                  <span className="text-xs tabular-nums">{fmtTime(b.createdAt)}</span>
-                  <span className="min-w-0 flex-1 truncate font-mono text-xs">{b.name}</span>
-                  <span className="shrink-0 text-xs tabular-nums">{(b.size / 1024).toFixed(0)} KB</span>
+                <li key={b.name} className="flex items-baseline justify-between gap-3 px-3 py-2 text-muted-foreground">
+                  <span className="shrink-0 text-xs whitespace-nowrap tabular-nums">{fmtTime(b.createdAt)}</span>
+                  <span className="min-w-0 flex-1 truncate font-mono text-xs" title={b.name}>
+                    {b.name}
+                  </span>
+                  <span className="shrink-0 text-xs whitespace-nowrap tabular-nums">
+                    {(b.size / 1024).toFixed(0)} KB
+                  </span>
                 </li>
               ))}
             </ul>
@@ -177,7 +183,7 @@ function ModulesSection() {
         {(rows) => (
           <div className="grid gap-2 sm:grid-cols-2">
             {rows.map((m) => (
-              <div key={m.id} className="flex items-start gap-2 rounded-md border px-3 py-2.5 text-sm">
+              <div key={m.id} className="flex items-start gap-2 rounded-lg border px-3 py-2.5 text-sm">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className={m.enabled ? "font-medium" : "font-medium text-muted-foreground"}>{m.title}</span>
@@ -223,7 +229,7 @@ function HistorySection() {
           rows.length === 0 ? (
             <p className="text-sm text-muted-foreground">还没有操作记录。</p>
           ) : (
-            <div className="max-h-80 divide-y overflow-auto rounded-md border text-sm">
+            <div className="max-h-80 divide-y overflow-auto rounded-lg border text-sm">
               {rows.map((h) => (
                 <div key={h.id} className="flex items-start gap-3 px-3 py-2 sm:items-center">
                   <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-3">
@@ -289,7 +295,7 @@ function RulesSection() {
     >
       <QueryState query={rules}>
         {(rows) => (
-          <div className="divide-y rounded-md border">
+          <div className="divide-y rounded-lg border">
             {rows
               .filter((r) => r.autoTrigger)
               .map((r) => (
@@ -415,10 +421,10 @@ function ImportSection() {
         className="h-48 font-mono text-xs"
       />
       <div className="mt-2.5 flex flex-wrap gap-2">
-        <Button size="sm" onClick={preview} disabled={!text.trim()}>
+        <Button size="sm" variant="outline" onClick={preview} disabled={!text.trim()}>
           预览导入
         </Button>
-        <Button size="sm" variant="outline" onClick={() => setText(importExample)}>
+        <Button size="sm" variant="ghost" onClick={() => setText(importExample)}>
           填入示例格式
         </Button>
       </div>
@@ -472,7 +478,7 @@ function TokenSection() {
       >
         查看 AI 助手连接步骤 →
       </Link>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md bg-muted px-3 py-2 text-xs">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg bg-muted px-3 py-2 text-xs">
         <div className="min-w-0 space-y-0.5 font-mono wrap-anywhere">
           <div>MCP 地址：{mcpUrl}</div>
           <div className="text-muted-foreground">请求头：Authorization: Bearer &lt;令牌&gt;</div>
@@ -495,7 +501,13 @@ function TokenSection() {
           className="h-9 w-full sm:h-8 sm:w-72"
           required
         />
-        <Button size="sm" type="submit" className="w-full sm:w-auto" disabled={creating || !name.trim()}>
+        <Button
+          size="sm"
+          variant="outline"
+          type="submit"
+          className="w-full sm:w-auto"
+          disabled={creating || !name.trim()}
+        >
           {creating ? "生成中…" : "生成令牌"}
         </Button>
       </form>
@@ -517,7 +529,7 @@ function TokenSection() {
               <Empty>还没有令牌。在上方输入名称并点「生成令牌」即可创建。</Empty>
             </div>
           ) : (
-            <ul className="mt-3 divide-y rounded-md border text-sm">
+            <ul className="mt-3 divide-y rounded-lg border text-sm">
               {rows.map((t) => (
                 <li key={t.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
                   <span className={cn("font-medium", t.revokedAt && "text-muted-foreground line-through")}>

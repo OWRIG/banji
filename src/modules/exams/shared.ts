@@ -1,3 +1,5 @@
+import { normalizeSubject } from "@/shared/subjects"
+
 // 考试成绩的口径（前后端共用）：及格 = 满分 60%，优秀 = 满分 85%，临界 = 线下 10% 满分以内。
 
 export const examTypes = {
@@ -122,4 +124,64 @@ export function scoreLevel(score: number | null | undefined, full: number): "low
   if (score < full * PASS_RATE) return "low"
   if (score >= full * EXCELLENT_RATE) return "high"
   return null
+}
+
+export type ScorePoint = { examId: number; title: string; date: string | null; score: number; full: number }
+
+type TimelineExam = {
+  examId: number
+  title: string
+  date: string | null
+  subject: string
+  score: number | null
+  full: number
+  subjects: { name: string; score: number | null; full: number }[]
+}
+
+function timelineSubject(exam: TimelineExam, subject: string) {
+  const name = normalizeSubject(subject)
+  return exam.subjects.filter((s) => normalizeSubject(s.name) === name).length > 1 ? subject : name
+}
+
+/** 各科独立比较。缺考或没有分数的记录跳过，历史上的歧义科目继续用原名。 */
+export function subjectTimelines(history: TimelineExam[]) {
+  const timelines = new Map<string, ScorePoint[]>()
+  for (const exam of history) {
+    const subjects =
+      exam.subject === TOTAL ? [...exam.subjects, { name: TOTAL, score: exam.score, full: exam.full }] : exam.subjects
+    for (const sub of subjects) {
+      if (sub.score == null) continue
+      const name = timelineSubject(exam, sub.name)
+      const points = timelines.get(name) ?? []
+      points.push({ examId: exam.examId, title: exam.title, date: exam.date, score: sub.score, full: sub.full })
+      timelines.set(name, points)
+    }
+  }
+  return timelines
+}
+
+export function scoreRateChange(current: number | null, previous: number | null) {
+  return current == null || previous == null ? null : (current - previous) * 100
+}
+
+export function latestExamTrends(history: TimelineExam[]) {
+  const timelines = subjectTimelines(history)
+  const trends = [...timelines].map(([subject, points]) => {
+    const latest = points[points.length - 1]
+    const previous = points.at(-2)
+    return {
+      subject,
+      score: latest.score,
+      full: latest.full,
+      change: scoreRateChange(latest.score / latest.full, previous ? previous.score / previous.full : null),
+    }
+  })
+  const last = history.findLast((exam) => exam.score != null || exam.subjects.some((sub) => sub.score != null))
+  const scoreSubject = last && (last.score != null ? last.subject : last.subjects.find((s) => s.score != null)?.name)
+  return {
+    latest:
+      (last && scoreSubject ? trends.find((t) => t.subject === timelineSubject(last, scoreSubject)) : undefined) ??
+      null,
+    subjects: trends.filter((t) => t.subject !== TOTAL),
+  }
 }

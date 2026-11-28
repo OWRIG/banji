@@ -17,6 +17,7 @@ import { Route as PointsRouteImport } from './routes/points'
 import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as ChecksIndexRouteImport } from './routes/checks/index'
 import { Route as ChecksIdRouteImport } from './routes/checks/$id'
+import { Route as ClassesCodeRouteImport } from './routes/classes/$code'
 import { Route as ExamsIndexRouteImport } from './routes/exams/index'
 import { Route as ExamsIdRouteImport } from './routes/exams/$id'
 import { Route as StudentsIndexRouteImport } from './routes/students/index'
@@ -62,6 +63,11 @@ const ChecksIdRoute = ChecksIdRouteImport.update({
   path: '/checks/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ClassesCodeRoute = ClassesCodeRouteImport.update({
+  id: '/classes/$code',
+  path: '/classes/$code',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ExamsIndexRoute = ExamsIndexRouteImport.update({
   id: '/exams/',
   path: '/exams/',
@@ -91,6 +97,7 @@ export interface FileRoutesByFullPath {
   '/points': typeof PointsRoute
   '/settings': typeof SettingsRoute
   '/checks/$id': typeof ChecksIdRoute
+  '/classes/$code': typeof ClassesCodeRoute
   '/exams/$id': typeof ExamsIdRoute
   '/students/$id': typeof StudentsIdRoute
   '/checks/': typeof ChecksIndexRoute
@@ -105,6 +112,7 @@ export interface FileRoutesByTo {
   '/points': typeof PointsRoute
   '/settings': typeof SettingsRoute
   '/checks/$id': typeof ChecksIdRoute
+  '/classes/$code': typeof ClassesCodeRoute
   '/exams/$id': typeof ExamsIdRoute
   '/students/$id': typeof StudentsIdRoute
   '/checks': typeof ChecksIndexRoute
@@ -120,6 +128,7 @@ export interface FileRoutesById {
   '/points': typeof PointsRoute
   '/settings': typeof SettingsRoute
   '/checks/$id': typeof ChecksIdRoute
+  '/classes/$code': typeof ClassesCodeRoute
   '/exams/$id': typeof ExamsIdRoute
   '/students/$id': typeof StudentsIdRoute
   '/checks/': typeof ChecksIndexRoute
@@ -136,6 +145,7 @@ export interface FileRouteTypes {
     | '/points'
     | '/settings'
     | '/checks/$id'
+    | '/classes/$code'
     | '/exams/$id'
     | '/students/$id'
     | '/checks/'
@@ -150,6 +160,7 @@ export interface FileRouteTypes {
     | '/points'
     | '/settings'
     | '/checks/$id'
+    | '/classes/$code'
     | '/exams/$id'
     | '/students/$id'
     | '/checks'
@@ -164,6 +175,7 @@ export interface FileRouteTypes {
     | '/points'
     | '/settings'
     | '/checks/$id'
+    | '/classes/$code'
     | '/exams/$id'
     | '/students/$id'
     | '/checks/'
@@ -179,6 +191,7 @@ export interface RootRouteChildren {
   PointsRoute: typeof PointsRoute
   SettingsRoute: typeof SettingsRoute
   ChecksIdRoute: typeof ChecksIdRoute
+  ClassesCodeRoute: typeof ClassesCodeRoute
   ExamsIdRoute: typeof ExamsIdRoute
   StudentsIdRoute: typeof StudentsIdRoute
   ChecksIndexRoute: typeof ChecksIndexRoute
@@ -244,6 +257,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ChecksIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/classes/$code': {
+      id: '/classes/$code'
+      path: '/classes/$code'
+      fullPath: '/classes/$code'
+      preLoaderRoute: typeof ClassesCodeRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/exams/': {
       id: '/exams/'
       path: '/exams'
@@ -283,6 +303,7 @@ const rootRouteChildren: RootRouteChildren = {
   PointsRoute: PointsRoute,
   SettingsRoute: SettingsRoute,
   ChecksIdRoute: ChecksIdRoute,
+  ClassesCodeRoute: ClassesCodeRoute,
   ExamsIdRoute: ExamsIdRoute,
   StudentsIdRoute: StudentsIdRoute,
   ChecksIndexRoute: ChecksIndexRoute,

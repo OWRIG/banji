@@ -4,6 +4,7 @@ import { activeStudents } from "@/modules/roster/ops"
 import { type Ctx, classRef, confirmField, defineOp, OpError, studentRef } from "@/server/core/define"
 import { syncAutoPoints } from "@/server/core/points-engine"
 import { resolveClass, resolveOptionalClass, resolveStudents } from "@/server/core/resolve"
+import { DEFAULT_SUBJECT, normalizeSubject, subjectRef } from "@/server/core/subjects"
 import { db } from "@/server/db"
 import { classes, pointEvents, pointRules, students } from "@/server/db/schema"
 import { today } from "@/shared/format"
@@ -62,6 +63,7 @@ const dateField = z
   .describe("日期 YYYY-MM-DD，可以为空")
 
 const checkParams = {
+  subject: subjectRef.default(DEFAULT_SUBJECT).describe(`${subjectRef.description} 省略时为英语。`),
   kind: kindEnum.default("dictation"),
   title: z.string().trim().min(1, "请填写标题").max(100),
   date: dateField,
@@ -85,6 +87,7 @@ async function insertCheckForClass(
   classId: number,
   input: {
     kind: CheckKind
+    subject: string
     title: string
     date?: string | null
     mode?: CheckMode
@@ -98,6 +101,7 @@ async function insertCheckForClass(
   const check = await ctx.insert(checks, {
     classId,
     kind: input.kind,
+    subject: normalizeSubject(input.subject),
     title: input.title,
     date: input.date ?? null,
     mode: input.mode ?? defaultMode(input.kind),
@@ -118,7 +122,7 @@ export const createCheck = defineOp({
   name: "checks.create",
   title: "新建检查",
   description:
-    `新建一场检查（${Object.values(checkKinds).join("/")}）。登记方式 mode：score 登记分数；mark 快速标记（过/二次过/未过/请假/免，背书默认用这个）；` +
+    `按班级、学科新建一场检查（${Object.values(checkKinds).join("/")}）。登记方式 mode：score 登记分数；mark 快速标记（过/二次过/未过/请假/免，背书默认用这个）；` +
     "level 分等级（抄书/读书/背部分/全背）。" +
     "requirePass 是否判定过关：默认不判定，只记录；判定时分数低于过关线、标记为未过、等级不到全背的学生进入待过关名单。" +
     "默写/背书默认开启当天未登记扣分（北京时间，次日结算；补填退回），deductIfMissing=false 可关闭。",
@@ -139,7 +143,7 @@ export const createCheckBatch = defineOp({
   name: "checks.createBatch",
   title: "批量新建检查",
   description:
-    `一次给一个或多个班级新建同标题检查（${Object.values(checkKinds).join("/")}），为每个选中班级创建一场独立检查，支持一次全部撤销。` +
+    `一次给一个或多个班级新建同学科、同标题检查（${Object.values(checkKinds).join("/")}），为每个选中班级创建一场独立检查，支持一次全部撤销。` +
     "登记方式 mode：背书默认 mark（快速标记），其余默认 score；也可显式指定 level（分等级）。默写/背书默认开启当天未登记扣分，补填退回，可用 deductIfMissing=false 关闭。",
   kind: "write",
   input: z.object({
@@ -173,12 +177,13 @@ export const createCheckBatch = defineOp({
 export const updateCheck = defineOp({
   name: "checks.update",
   title: "修改检查",
-  description: "修改一场检查的标题、日期、是否判定过关、过关线、满分。达标情况和待过关名单会自动重算。",
+  description: "修改一场检查的标题、学科、日期、是否判定过关、过关线、满分。达标情况和待过关名单会自动重算。",
   kind: "write",
   input: z.object({
     check: checkRef,
     class: classRef.optional(),
     title: z.string().trim().min(1).max(100).optional(),
+    subject: subjectRef.optional(),
     date: dateField,
     requirePass: z.boolean().optional().describe("是否判定过关"),
     passLine: z.number().min(0).optional(),
@@ -187,8 +192,11 @@ export const updateCheck = defineOp({
   run: async (ctx, input) => {
     const cls = await resolveOptionalClass(input.class)
     const check = await resolveCheck(input.check, cls?.id)
-    const { check: _c, class: _cl, ...set } = input
-    const updated = await ctx.update(checks, check.id, set)
+    const { check: _c, class: _cl, subject, ...set } = input
+    const updated = await ctx.update(checks, check.id, {
+      ...set,
+      ...(subject === undefined ? {} : { subject: normalizeSubject(subject) }),
+    })
     await syncCheckPoints(ctx, check.id)
     ctx.summary = `修改检查「${updated?.title}」`
     return updated
@@ -247,11 +255,13 @@ export const settleMissingResults = defineOp({
 export const listChecks = defineOp({
   name: "checks.list",
   title: "检查列表",
-  description: "列出检查场次（最新的在前），附带已录人数、达标率、未达标人数。",
+  description:
+    "按班级、学科、类型列出检查场次（最新的在前），附带学科、已录人数、达标率、未达标人数。省略学科时查全部。",
   kind: "read",
   input: z.object({
     class: classRef.optional(),
     kind: kindEnum.optional(),
+    subject: subjectRef.optional(),
     limit: z.number().int().positive().max(500).default(100),
   }),
   run: async (_ctx, input) => {
@@ -260,7 +270,13 @@ export const listChecks = defineOp({
       .select({ c: checks, classCode: classes.code, className: classes.name })
       .from(checks)
       .innerJoin(classes, eq(classes.id, checks.classId))
-      .where(and(cls ? eq(checks.classId, cls.id) : undefined, input.kind ? eq(checks.kind, input.kind) : undefined))
+      .where(
+        and(
+          cls ? eq(checks.classId, cls.id) : undefined,
+          input.kind ? eq(checks.kind, input.kind) : undefined,
+          input.subject ? eq(checks.subject, normalizeSubject(input.subject)) : undefined,
+        ),
+      )
       .orderBy(desc(checks.date), desc(checks.id))
       .limit(input.limit)
     const ids = rows.map((r) => r.c.id)
@@ -279,15 +295,21 @@ export const checkSheet = defineOp({
   title: "检查总表",
   description:
     "一个班的检查总表：每行一个学生，每列一场检查（按时间先后），格子里是分数或 过/未过/请假/免，" +
-    "补过的未达标成绩后面带「(补)」。用来导出 Excel 或整体查看。",
+    "补过的未达标成绩后面带「(补)」。可按学科筛选，用来导出 Excel 或整体查看。",
   kind: "read",
-  input: z.object({ class: classRef, kind: kindEnum.optional() }),
+  input: z.object({ class: classRef, kind: kindEnum.optional(), subject: subjectRef.optional() }),
   run: async (_ctx, input) => {
     const cls = await resolveClass(input.class)
     const list = await db
       .select()
       .from(checks)
-      .where(and(eq(checks.classId, cls.id), input.kind ? eq(checks.kind, input.kind) : undefined))
+      .where(
+        and(
+          eq(checks.classId, cls.id),
+          input.kind ? eq(checks.kind, input.kind) : undefined,
+          input.subject ? eq(checks.subject, normalizeSubject(input.subject)) : undefined,
+        ),
+      )
       .orderBy(asc(checks.date), asc(checks.id))
     const roster = await activeStudents(cls.id)
     const results = list.length
@@ -304,7 +326,7 @@ export const checkSheet = defineOp({
     const byKey = new Map(results.map((r) => [`${r.checkId}:${r.studentId}`, r]))
     return {
       className: cls.name,
-      checks: list.map((c) => ({ id: c.id, title: c.title, date: c.date, kind: c.kind })),
+      checks: list.map((c) => ({ id: c.id, title: c.title, date: c.date, kind: c.kind, subject: c.subject })),
       rows: roster.map((s) => ({
         student: { id: s.id, name: s.name, studentNo: s.studentNo },
         values: list.map((c) => {
@@ -321,7 +343,7 @@ export const checkSheet = defineOp({
 export const getCheck = defineOp({
   name: "checks.get",
   title: "查看检查",
-  description: "一场检查的详情：全班每个学生的结果、状态、上一场同类检查的成绩，以及统计。",
+  description: "一场检查的详情：学科、全班每个学生的结果、状态、上一场同科同类检查的成绩，以及统计。",
   kind: "read",
   input: z.object({ check: checkRef, class: classRef.optional() }),
   run: async (_ctx, input) => {
@@ -350,13 +372,14 @@ export const getCheck = defineOp({
       .where(eq(checkExpectations.checkId, check.id))
     const [missingRule] = await db.select().from(pointRules).where(eq(pointRules.autoTrigger, MISSING_TRIGGER))
 
-    // 上一场同班同类检查：按日期（没有日期按创建顺序）排在这场之前的最近一场
+    // 上一场同班同科同类检查：按日期（没有日期按创建顺序）排在这场之前的最近一场
     const [prev] = await db
       .select()
       .from(checks)
       .where(
         and(
           eq(checks.classId, check.classId),
+          eq(checks.subject, check.subject),
           eq(checks.kind, check.kind),
           check.date
             ? or(lt(checks.date, check.date), and(eq(checks.date, check.date), lt(checks.id, check.id)))
@@ -468,7 +491,7 @@ export const recordResults = defineOp({
 
 // ---- 待过关池 ----
 
-export async function pendingItems(filter: { classId?: number; studentId?: number }) {
+export async function pendingItems(filter: { classId?: number; studentId?: number; subject?: string }) {
   const rows = await db
     .select({ r: checkResults, c: checks, s: students, classCode: classes.code, className: classes.name })
     .from(checkResults)
@@ -481,6 +504,7 @@ export async function pendingItems(filter: { classId?: number; studentId?: numbe
         eq(students.active, true),
         filter.classId ? eq(checks.classId, filter.classId) : undefined,
         filter.studentId ? eq(checkResults.studentId, filter.studentId) : undefined,
+        filter.subject ? eq(checks.subject, filter.subject) : undefined,
       ),
     )
     .orderBy(asc(classes.code), asc(students.studentNo), asc(checks.date), asc(checks.id))
@@ -491,23 +515,89 @@ export async function pendingItems(filter: { classId?: number; studentId?: numbe
       classCode,
       className,
       student: { id: s.id, name: s.name, studentNo: s.studentNo },
-      check: { id: c.id, title: c.title, date: c.date, kind: c.kind, passLine: c.passLine },
+      check: { id: c.id, title: c.title, date: c.date, kind: c.kind, subject: c.subject, passLine: c.passLine },
       score: r.score,
       mark: r.mark,
       since: c.date ?? c.createdAt.slice(0, 10),
     }))
 }
 
+export async function checksBrief({ date, classId, subject }: { date: string; classId?: number; subject?: string }) {
+  const forClass = classId ? eq(checks.classId, classId) : undefined
+  const forSubject = subject ? eq(checks.subject, subject) : undefined
+  const scope = and(forClass, forSubject)
+  const pending = await pendingItems({ classId, subject })
+  const todays = await db
+    .select()
+    .from(checks)
+    .where(and(scope, eq(checks.date, date)))
+  const [dictation] = await db
+    .select({ id: checks.id })
+    .from(checks)
+    .where(and(scope, eq(checks.kind, "dictation")))
+    .orderBy(desc(checks.id))
+    .limit(1)
+  const [dictationResult] = await db
+    .select({ id: checkResults.id })
+    .from(checkResults)
+    .innerJoin(checks, eq(checks.id, checkResults.checkId))
+    .where(and(scope, eq(checks.kind, "dictation")))
+    .limit(1)
+  const results = todays.length
+    ? await db
+        .select()
+        .from(checkResults)
+        .where(
+          inArray(
+            checkResults.checkId,
+            todays.map((c) => c.id),
+          ),
+        )
+    : []
+  const subjects = await db
+    .selectDistinct({ name: checks.subject })
+    .from(checks)
+    .where(scope)
+    .orderBy(asc(checks.subject))
+  const pendingStudents = new Map<string, Set<number>>()
+  for (const item of pending) {
+    const name = item.check.subject
+    if (!pendingStudents.has(name)) pendingStudents.set(name, new Set())
+    pendingStudents.get(name)?.add(item.student.id)
+  }
+  const roster = classId ? await activeStudents(classId) : []
+  const rosterIds = new Set(roster.map((s) => s.id))
+  return {
+    bySubject: subjects.map(({ name }) => ({ subject: name, pendingStudents: pendingStudents.get(name)?.size ?? 0 })),
+    firstSteps: { checkId: dictation?.id ?? null, recorded: !!dictationResult },
+    pending,
+    todayChecks: todays.map((check) => {
+      const rows = results.filter(
+        (r) => r.checkId === check.id && (classId === undefined || rosterIds.has(r.studentId)),
+      )
+      return {
+        ...check,
+        unrecorded: classId === undefined ? undefined : roster.length - rows.length,
+        stats: checkStats(check, rows),
+      }
+    }),
+  }
+}
+
 export const listPending = defineOp({
   name: "pending.list",
   title: "待过关名单",
-  description: "未达标且还没销账的记录（谁还欠着哪场没过）。可以按班级、学生筛选。",
+  description: "未达标且还没销账的记录（谁还欠着哪场没过）。可以按班级、学科、学生筛选。省略学科时查全部。",
   kind: "read",
-  input: z.object({ class: classRef.optional(), student: studentRef.optional() }),
+  input: z.object({ class: classRef.optional(), student: studentRef.optional(), subject: subjectRef.optional() }),
   run: async (_ctx, input) => {
     const cls = await resolveOptionalClass(input.class)
     const student = input.student != null ? (await resolveStudents([input.student], cls?.id))[0] : undefined
-    return pendingItems({ classId: cls?.id, studentId: student?.id })
+    return pendingItems({
+      classId: cls?.id,
+      studentId: student?.id,
+      subject: input.subject && normalizeSubject(input.subject),
+    })
   },
 })
 

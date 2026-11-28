@@ -1,0 +1,1 @@
+ALTER TABLE `checks` ADD `subject` text DEFAULT '英语' NOT NULL;

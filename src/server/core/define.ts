@@ -27,16 +27,16 @@ export class OpError extends Error {
 export type IdTable = SQLiteTable & { id: SQLiteColumn }
 
 // 会被记录变更、可以撤销的表。各模块在 defineModule 的 tables 里声明，由 registry 登记到这里
-const tracked = new Map<string, IdTable>()
-export function registerTable(table: IdTable) {
-  tracked.set(getTableName(table), table)
+const tracked = new Map<string, { table: IdTable; undoDefaults?: Record<string, unknown> }>()
+export function registerTable(table: IdTable, undoDefaults?: Record<string, unknown>) {
+  tracked.set(getTableName(table), { table, undoDefaults })
 }
 export function trackedTable(name: string) {
   return tracked.get(name)
 }
 function assertTracked(table: IdTable) {
   const name = getTableName(table)
-  if (tracked.get(name) !== table) {
+  if (tracked.get(name)?.table !== table) {
     throw new Error(`数据表 ${name} 没有登记，无法记录变更：请把它加到所属模块 defineModule 的 tables 里`)
   }
   return name

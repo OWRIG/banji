@@ -120,10 +120,67 @@ export function PointEntryActions({ entry }: { entry: Entry }) {
 
 export const pointsWeb: WebModule = {
   id: "points",
-  ProfileCard: ({ profile }) => {
+  ProfileCard: ({ profile, compact }) => {
     const [showAll, setShowAll] = useState(false)
     const data = profile.sections.points
     if (!data) return null
+
+    const list = (
+      <ul className="divide-y">
+        {(showAll ? data.events : data.events.slice(0, compact ? 5 : 30)).map((e) => (
+          <li key={e.id} className="flex items-start gap-2.5 py-2 text-sm first:pt-0 last:pb-0">
+            <span className="shrink-0 pt-0.5 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+              {new Date(e.createdAt).toLocaleDateString(
+                "zh-CN",
+                compact ? { month: "numeric", day: "numeric" } : undefined,
+              )}
+            </span>
+            <Delta n={e.delta} className="min-w-8 shrink-0 text-right font-medium" />
+            <div className="min-w-0 flex-1 wrap-anywhere">
+              <span>{e.sourceType ? e.ruleName : manualReason(e)}</span>
+              {e.sourceType && (
+                <div className="mt-0.5 text-xs text-muted-foreground">
+                  {e.source?.href ? (
+                    <a href={e.source.href} className="underline-offset-4 hover:underline">
+                      来自「{e.source.label}」→
+                    </a>
+                  ) : e.source ? (
+                    `来自「${e.source.label}」`
+                  ) : (
+                    "自动积分"
+                  )}
+                </div>
+              )}
+            </div>
+            {!compact && !e.sourceType && (
+              <div className="ml-auto shrink-0">
+                <PointEntryActions entry={e} />
+              </div>
+            )}
+          </li>
+        ))}
+      </ul>
+    )
+
+    if (compact) {
+      return (
+        <section className="min-w-0 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-medium">最近积分</h3>
+            <span className="inline-flex items-center gap-2.5 text-xs whitespace-nowrap text-muted-foreground tabular-nums">
+              <span>
+                加 <Delta n={data.bonus} />
+              </span>
+              <span>
+                扣 <Delta n={data.minus} />
+              </span>
+            </span>
+          </div>
+          {data.events.length === 0 ? <p className="text-sm text-muted-foreground">还没有积分记录。</p> : list}
+        </section>
+      )
+    }
+
     return (
       <SectionCard
         title={
@@ -132,56 +189,33 @@ export const pointsWeb: WebModule = {
           </>
         }
         description={
-          <>
-            加 <Delta n={data.bonus} /> · 扣 <Delta n={data.minus} />
-          </>
+          <span className="inline-flex items-center gap-2.5 tabular-nums">
+            <span>
+              加 <Delta n={data.bonus} />
+            </span>
+            <span>
+              扣 <Delta n={data.minus} />
+            </span>
+          </span>
         }
       >
         {data.events.length === 0 ? (
           <Empty
             action={
               <Button asChild size="sm" variant="outline">
-                <Link to="/points">去记分</Link>
+                <Link to="/classes/$code" params={{ code: profile.student.classCode }} search={{ tab: "points" }}>
+                  去记分
+                </Link>
               </Button>
             }
           >
             还没有积分记录，可以在「积分」给学生加分或扣分。
           </Empty>
         ) : (
-          <ul className="divide-y">
-            {(showAll ? data.events : data.events.slice(0, 30)).map((e) => (
-              <li key={e.id} className="flex items-center gap-2 py-2 text-sm">
-                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                  {new Date(e.createdAt).toLocaleDateString("zh-CN")}
-                </span>
-                <Delta n={e.delta} className="min-w-8 shrink-0 text-right font-medium" />
-                <div className="min-w-0 flex-1 wrap-anywhere">
-                  <span>{e.sourceType ? e.ruleName : manualReason(e)}</span>
-                  {e.sourceType && (
-                    <div className="mt-0.5 text-xs text-muted-foreground">
-                      {e.source?.href ? (
-                        <a href={e.source.href} className="underline-offset-4 hover:underline">
-                          来自「{e.source.label}」→
-                        </a>
-                      ) : e.source ? (
-                        `来自「${e.source.label}」`
-                      ) : (
-                        "自动积分"
-                      )}
-                    </div>
-                  )}
-                </div>
-                {!e.sourceType && (
-                  <div className="ml-auto shrink-0">
-                    <PointEntryActions entry={e} />
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
+          list
         )}
         {data.events.length > 30 && (
-          <Button className="no-print mt-2" variant="outline" size="sm" onClick={() => setShowAll(!showAll)}>
+          <Button className="no-print mt-3" variant="outline" size="sm" onClick={() => setShowAll(!showAll)}>
             {showAll ? "收起较早记录" : `显示全部 ${data.events.length} 条`}
           </Button>
         )}

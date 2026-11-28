@@ -39,12 +39,14 @@ export type ServerModule<
   /** 服务启动和每分钟执行的操作；必须同时登记在 ops 中，且能接受空参数。 */
   scheduledOps?: readonly Ops[number][]
   tables?: IdTable[]
+  /** 新增列在旧撤销快照中的默认值，按表名登记。 */
+  undoDefaults?: Record<string, Record<string, unknown>>
   pointSources?: PointSource[]
   autoRules?: AutoRuleSeed[]
   /** 学生列表里显示的统计列，例如"待过关 2"（agent 调用 students_list 也能看到） */
   studentFacts?: StudentFact[]
   /** 首页概览里这个模块的部分 */
-  brief?: (input: { date: string }) => Promise<B>
+  brief?: (input: { date: string; classId?: number; subject?: string }) => Promise<B>
   /** 学生档案里这个模块的部分 */
   profile?: (input: { studentId: number }) => Promise<P>
 }

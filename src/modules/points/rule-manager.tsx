@@ -47,7 +47,7 @@ export function RuleManager({ defaultDirection = -1 }: { defaultDirection?: -1 |
       }}
     >
       <DialogTrigger asChild>
-        <Button variant="outline" className="max-md:min-h-10">
+        <Button size="sm" variant="outline">
           管理常用原因
         </Button>
       </DialogTrigger>
