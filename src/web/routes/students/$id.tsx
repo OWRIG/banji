@@ -1,4 +1,4 @@
-import { createFileRoute } from "@tanstack/react-router"
+import { createFileRoute, Link } from "@tanstack/react-router"
 import { PageHeader, QueryState } from "@/web/components/common"
 import { Button } from "@/web/components/ui/button"
 import { useOp } from "@/web/lib/ops"
@@ -15,15 +15,30 @@ function StudentPage() {
     <QueryState query={profile}>
       {(p) => (
         <div className="space-y-6">
-          <PageHeader
-            title={p.student.name}
-            subtitle={`${p.student.className} · 学号 ${p.student.studentNo}${p.student.groupName ? ` · ${p.student.groupName}组` : ""}${p.student.gender ? ` · ${p.student.gender}` : ""}`}
-            actions={
-              <Button size="sm" variant="outline" onClick={() => window.print()}>
-                打印档案
-              </Button>
-            }
-          />
+          <div>
+            <Link
+              to="/students"
+              className="no-print mb-1.5 inline-flex items-center text-xs text-muted-foreground hover:text-brand hover:underline"
+            >
+              ← 学生档案
+            </Link>
+            <PageHeader
+              title={p.student.name}
+              subtitle={
+                <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                  <span>{p.student.className}</span>
+                  <span className="tabular-nums">学号 {p.student.studentNo}</span>
+                  {p.student.groupName && <span>{p.student.groupName}组</span>}
+                  {p.student.gender && <span>{p.student.gender}</span>}
+                </span>
+              }
+              actions={
+                <Button size="sm" variant="outline" onClick={() => window.print()}>
+                  打印档案
+                </Button>
+              }
+            />
+          </div>
           {webModules.map((m) => m.ProfileCard && <m.ProfileCard key={m.id} profile={p} />)}
         </div>
       )}

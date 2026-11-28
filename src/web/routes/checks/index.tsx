@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Input } from "@/web/components/ui/input"
 import { Label } from "@/web/components/ui/label"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/web/components/ui/table"
-import { useCurrentClass } from "@/web/lib/class"
+import { useClasses, useCurrentClass } from "@/web/lib/class"
 import { downloadCsv } from "@/web/lib/csv"
 import { callOp, useOp, useOpMutation } from "@/web/lib/ops"
 
@@ -22,6 +22,7 @@ export const Route = createFileRoute("/checks/")({
 })
 
 function ChecksPage() {
+  const classes = useClasses()
   const { current, setCode } = useCurrentClass()
   const search = Route.useSearch()
   const navigate = useNavigate()
@@ -34,60 +35,91 @@ function ChecksPage() {
         title="默写过关"
         subtitle="默写、背书、作业订正都在这里登记。未达标的学生会自动进入待过关名单。"
         actions={
-          <>
-            {current && (
+          current ? (
+            <>
               <Button size="sm" variant="outline" onClick={() => void exportSheet(current.code)}>
                 导出总表
               </Button>
-            )}
-            <Button size="sm" onClick={() => setCreating(true)}>
-              新建
-            </Button>
-          </>
+              <Button size="sm" onClick={() => setCreating(true)}>
+                新建检查
+              </Button>
+            </>
+          ) : null
         }
       />
       <ClassTabs />
-      <QueryState query={list}>
-        {(rows) =>
-          rows.length === 0 ? (
-            <Empty>还没有检查记录，点右上角「新建」开始第一场默写。</Empty>
+      <QueryState query={classes}>
+        {() =>
+          !current ? (
+            <Empty
+              action={
+                <Button asChild size="sm">
+                  <Link to="/settings" hash="import-roster" hashScrollIntoView>
+                    去导入名册
+                  </Link>
+                </Button>
+              }
+            >
+              还没有班级和学生，先导入名册就能新建默写或背书检查。
+            </Empty>
           ) : (
-            <div className="rounded-md border bg-card">
-              <Table className="min-w-[34rem]">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-28">日期</TableHead>
-                    <TableHead className="min-w-48">标题</TableHead>
-                    <TableHead className="w-24">类型</TableHead>
-                    <TableHead className="w-20 text-right">已录</TableHead>
-                    <TableHead className="w-24 text-right">达标率</TableHead>
-                    <TableHead className="w-20 text-right">待过关</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {rows.map((c) => (
-                    <TableRow
-                      key={c.id}
-                      className="cursor-pointer"
-                      onClick={() => navigate({ to: "/checks/$id", params: { id: String(c.id) } })}
-                    >
-                      <TableCell className="text-muted-foreground tabular-nums">{c.date ?? "—"}</TableCell>
-                      <TableCell className="font-medium whitespace-normal">
-                        <Link to="/checks/$id" params={{ id: String(c.id) }} className="hover:underline">
-                          {c.title}
-                        </Link>
-                      </TableCell>
-                      <TableCell className="text-muted-foreground">{checkKinds[c.kind as CheckKind]}</TableCell>
-                      <TableCell className="text-right tabular-nums">{c.stats.entered}</TableCell>
-                      <TableCell className="text-right tabular-nums">{pct(c.stats.passRate)}</TableCell>
-                      <TableCell className={`text-right tabular-nums ${c.pending ? "text-destructive" : ""}`}>
-                        {c.pending || ""}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+            <QueryState query={list}>
+              {(rows) =>
+                rows.length === 0 ? (
+                  <Empty
+                    action={
+                      <Button size="sm" onClick={() => setCreating(true)}>
+                        新建第一场检查
+                      </Button>
+                    }
+                  >
+                    这个班还没有检查记录，建一场默写或背书就可以课上登记。
+                  </Empty>
+                ) : (
+                  <div className="rounded-md border bg-card">
+                    <Table className="min-w-[34rem]">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead className="w-28">日期</TableHead>
+                          <TableHead className="min-w-48">标题</TableHead>
+                          <TableHead className="w-24">类型</TableHead>
+                          <TableHead className="w-20 text-right">已录</TableHead>
+                          <TableHead className="w-24 text-right">达标率</TableHead>
+                          <TableHead className="w-20 text-right">待过关</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {rows.map((c) => (
+                          <TableRow
+                            key={c.id}
+                            className="cursor-pointer"
+                            onClick={() => navigate({ to: "/checks/$id", params: { id: String(c.id) } })}
+                          >
+                            <TableCell className="text-muted-foreground tabular-nums">{c.date ?? "—"}</TableCell>
+                            <TableCell className="font-medium whitespace-normal">
+                              <Link
+                                to="/checks/$id"
+                                params={{ id: String(c.id) }}
+                                onClick={(e) => e.stopPropagation()}
+                                className="text-brand underline-offset-2 hover:underline"
+                              >
+                                {c.title}
+                              </Link>
+                            </TableCell>
+                            <TableCell className="text-muted-foreground">{checkKinds[c.kind as CheckKind]}</TableCell>
+                            <TableCell className="text-right tabular-nums">{c.stats.entered}</TableCell>
+                            <TableCell className="text-right tabular-nums">{pct(c.stats.passRate)}</TableCell>
+                            <TableCell className={`text-right tabular-nums ${c.pending ? "text-destructive" : ""}`}>
+                              {c.pending || ""}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                )
+              }
+            </QueryState>
           )
         }
       </QueryState>
@@ -277,7 +309,7 @@ function NewCheckDialog(props: {
             </Label>
             <p className="text-xs text-muted-foreground">
               按建表当天（北京时间）结束后结算；未登记每人扣 1
-              分，补填自动退回，请假、免测不扣。分值可在积分规则中调整。
+              分，补填或清空登记会退回，请假、免测不扣。分值可在自动积分设置中调整。
             </p>
           </div>
           <div className="space-y-2">

@@ -30,10 +30,10 @@ import {
 export const SOURCE = "check_result"
 
 /** 重新结算一场检查的自动积分；removed 是刚删除的结果编号（它们的自动积分要撤销） */
-async function syncCheckPoints(ctx: Ctx, checkId: number, removed: number[] = []) {
+async function syncCheckPoints(ctx: Ctx, checkId: number, removed: number[] = [], removedExpectations: number[] = []) {
   const rows = await db.select({ id: checkResults.id }).from(checkResults).where(eq(checkResults.checkId, checkId))
   await syncAutoPoints(ctx, SOURCE, [...rows.map((r) => r.id), ...removed])
-  await syncMissingPoints(ctx, checkId)
+  await syncMissingPoints(ctx, checkId, removedExpectations)
 }
 
 export async function resolveCheck(ref: string | number, classId?: number) {
@@ -76,7 +76,7 @@ const checkParams = {
     .boolean()
     .optional()
     .describe(
-      "建表当天（北京时间）结束后未登记扣 1 分，补填自动退回；默认默写/背书开启，其他类型关闭。只针对建表时在班学生，请假/免测不扣。",
+      "建表当天（北京时间）结束后未登记扣分，补填或清空登记会退回；默认默写/背书开启，其他类型关闭。只针对建表时在班学生，请假/免测不扣。",
     ),
 }
 
@@ -239,7 +239,7 @@ export const settleMissingResults = defineOp({
       for (const c of await db.select().from(checks).where(eq(checks.classId, cls.id)))
         await syncMissingPoints(ctx, c.id)
     } else await syncMissingPoints(ctx)
-    ctx.summary = `结算${check ? `「${check.title}」` : cls ? cls.name : "检查表"}未登记扣分（补填自动退回）`
+    ctx.summary = `结算${check ? `「${check.title}」` : cls ? cls.name : "检查表"}未登记扣分`
     return { changes: ctx.changes.length }
   },
 })
@@ -331,6 +331,11 @@ export const getCheck = defineOp({
     const roster = await activeStudents(check.classId)
     const results = await db.select().from(checkResults).where(eq(checkResults.checkId, check.id))
 
+    const expectations = await db
+      .select({ studentId: checkExpectations.studentId })
+      .from(checkExpectations)
+      .where(eq(checkExpectations.checkId, check.id))
+    const expectedStudents = new Set(expectations.map((r) => r.studentId))
     const missingEvents = await db
       .select({ studentId: checkExpectations.studentId, delta: pointEvents.delta })
       .from(checkExpectations)
@@ -368,6 +373,7 @@ export const getCheck = defineOp({
       return {
         student: { id: s.id, name: s.name, studentNo: s.studentNo, groupId: s.groupId },
         result: r,
+        expected: expectedStudents.has(s.id),
         missingPoints: missingEvents.filter((e) => e.studentId === s.id).reduce((sum, e) => sum + e.delta, 0),
         status: resultStatus(check, r),
         previous: p && prev ? { score: p.score, mark: p.mark, status: resultStatus(prev, p) } : null,
@@ -388,7 +394,7 @@ export const recordResults = defineOp({
   title: "登记检查结果",
   description:
     "给一场检查批量登记结果。value 按登记方式填：分数登记填数字（也可以填 请假/免）；快速标记填 过/二次过/未过/请假/免；" +
-    "分等级填 抄书/读书/背部分/全背/请假/免。传 null 或空字符串表示清除这条登记。" +
+    "分等级填 抄书/读书/背部分/全背/请假/免。传 null 或空字符串会清空该生的登记，退回该次检查的未登记扣分，以后本场也不会因未登记扣分。" +
     "默写满分、背书全背（或一次过）会自动加分（只加一次）。判定过关的检查里，未达标的学生会自动进入待过关名单。",
   kind: "write",
   input: z.object({
@@ -400,7 +406,7 @@ export const recordResults = defineOp({
           student: studentRef,
           value: z
             .union([z.number(), z.string(), z.null()])
-            .describe("分数，或 过/二次过/未过/抄书/读书/背部分/全背/请假/免，null 表示清除"),
+            .describe("分数，或 过/二次过/未过/抄书/读书/背部分/全背/请假/免，null 表示清空并免除本场的未登记扣分"),
         }),
       )
       .min(1),
@@ -419,8 +425,10 @@ export const recordResults = defineOp({
     if (bad.length) throw new OpError(400, `看不懂这些结果：${bad.join("、")}。「${check.title}」可以填${hint}`)
 
     const existing = await db.select().from(checkResults).where(eq(checkResults.checkId, check.id))
+    const expected = await db.select().from(checkExpectations).where(eq(checkExpectations.checkId, check.id))
     const now = new Date().toISOString()
     const removed: number[] = []
+    const removedExpectations: number[] = []
     let written = 0
     for (const item of input.results) {
       const [student] = await resolveStudents([item.student], check.classId)
@@ -428,6 +436,8 @@ export const recordResults = defineOp({
       const old = existing.find((r) => r.studentId === student.id)
       if (parsed === "clear" || parsed === null) {
         if (old) removed.push(old.id)
+        const expectation = expected.find((r) => r.studentId === student.id)
+        if (expectation) removedExpectations.push(expectation.id)
         continue
       }
       if ((check.mode !== "score" && parsed.score != null) || (parsed.mark && !allowed.includes(parsed.mark))) {
@@ -446,7 +456,8 @@ export const recordResults = defineOp({
       }
     }
     for (const id of removed) await ctx.remove(checkResults, id)
-    await syncCheckPoints(ctx, check.id, removed)
+    for (const id of removedExpectations) await ctx.remove(checkExpectations, id)
+    await syncCheckPoints(ctx, check.id, removed, removedExpectations)
 
     const after = await db.select().from(checkResults).where(eq(checkResults.checkId, check.id))
     const names = ss.slice(0, 3).map((s) => s.name)

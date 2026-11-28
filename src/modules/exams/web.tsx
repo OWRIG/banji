@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router"
 import { cn } from "cn"
 import type { OpData } from "@/server/registry"
 import { fmt, pct } from "@/shared/format"
+import { Empty } from "@/web/components/common"
 import { Button } from "@/web/components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/web/components/ui/table"
 import { useOp } from "@/web/lib/ops"
@@ -36,7 +37,15 @@ export const examsWeb: WebModule = {
       <section>
         <h2 className="mb-2 font-semibold">考试成绩</h2>
         {history.length === 0 ? (
-          <p className="text-sm text-muted-foreground">还没有考试成绩</p>
+          <Empty
+            action={
+              <Button asChild size="sm" variant="outline">
+                <Link to="/exams">去考试成绩</Link>
+              </Button>
+            }
+          >
+            还没有考试成绩。
+          </Empty>
         ) : (
           <>
             {taken.length >= 2 && (
@@ -95,7 +104,11 @@ function HistoryTable({ history }: { history: History }) {
             return (
               <TableRow key={h.examId}>
                 <TableCell className="whitespace-normal">
-                  <Link to="/exams/$id" params={{ id: String(h.examId) }} className="font-medium hover:underline">
+                  <Link
+                    to="/exams/$id"
+                    params={{ id: String(h.examId) }}
+                    className="font-medium text-brand underline-offset-2 hover:underline"
+                  >
                     {h.title}
                   </Link>
                   <span className="ml-2 text-xs text-muted-foreground tabular-nums">{h.date ?? ""}</span>

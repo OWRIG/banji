@@ -1,8 +1,8 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router"
-import { cn } from "cn"
 import { type FormEvent, type ReactNode, useEffect, useState } from "react"
 import { z } from "zod"
 import { type ExamType, examTypes } from "@/modules/exams/shared"
+import { draftOf, ExamSubjectFields, type SubjectDraft } from "@/modules/exams/subject-fields"
 import { fmt, pct, today } from "@/shared/format"
 import { ClassTabs, Empty, PageHeader, QueryState } from "@/web/components/common"
 import { Button } from "@/web/components/ui/button"
@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "
 import { Input } from "@/web/components/ui/input"
 import { Label } from "@/web/components/ui/label"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/web/components/ui/table"
-import { useCurrentClass } from "@/web/lib/class"
+import { useClasses, useCurrentClass } from "@/web/lib/class"
 import { useOp, useOpMutation } from "@/web/lib/ops"
 
 export const Route = createFileRoute("/exams/")({
@@ -20,6 +20,7 @@ export const Route = createFileRoute("/exams/")({
 })
 
 function ExamsPage() {
+  const classes = useClasses()
   const { current, setCode } = useCurrentClass()
   const search = Route.useSearch()
   const navigate = useNavigate()
@@ -32,60 +33,95 @@ function ExamsPage() {
         title="考试成绩"
         subtitle="单元检测、月考、期中期末。录完成绩可以看统计、进退步、临界生和班级对比。"
         actions={
-          <Button size="sm" onClick={() => setCreating(true)}>
-            新建考试
-          </Button>
+          current ? (
+            <Button size="sm" onClick={() => setCreating(true)}>
+              新建考试
+            </Button>
+          ) : null
         }
       />
       <ClassTabs />
-      <QueryState query={list}>
-        {(rows) =>
-          rows.length === 0 ? (
-            <Empty>还没有考试记录，点右上角「新建考试」。</Empty>
+      <QueryState query={classes}>
+        {() =>
+          !current ? (
+            <Empty
+              action={
+                <Button asChild size="sm">
+                  <Link to="/settings" hash="import-roster" hashScrollIntoView>
+                    去导入名册
+                  </Link>
+                </Button>
+              }
+            >
+              还没有班级和学生，先导入名册就能新建考试并录入成绩。
+            </Empty>
           ) : (
-            <div className="rounded-md border bg-card">
-              <Table className="min-w-[38rem]">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-28">日期</TableHead>
-                    <TableHead className="min-w-48">考试</TableHead>
-                    <TableHead className="w-24">类型</TableHead>
-                    <TableHead className="min-w-36">科目</TableHead>
-                    <TableHead className="w-20 text-right">已录</TableHead>
-                    <TableHead className="w-28 text-right">均分</TableHead>
-                    <TableHead className="w-24 text-right">及格率</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {rows.map((e) => (
-                    <TableRow
-                      key={e.id}
-                      className="cursor-pointer"
-                      onClick={() => navigate({ to: "/exams/$id", params: { id: String(e.id) } })}
-                    >
-                      <TableCell className="text-muted-foreground tabular-nums">{e.date ?? "—"}</TableCell>
-                      <TableCell className="font-medium whitespace-normal">
-                        <Link to="/exams/$id" params={{ id: String(e.id) }} className="hover:underline">
-                          {e.title}
-                        </Link>
-                      </TableCell>
-                      <TableCell className="text-muted-foreground">{examTypes[e.type as ExamType] ?? e.type}</TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {e.subjects.map((s) => s.name).join("、")}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">{e.entered}</TableCell>
-                      <TableCell className="text-right tabular-nums">
-                        {fmt(e.mainStats.avg)}
-                        {e.mainStats.avg != null && e.mainSubject === "总分" && (
-                          <span className="text-xs text-muted-foreground">（总分）</span>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums">{pct(e.mainStats.passRate)}</TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
+            <QueryState query={list}>
+              {(rows) =>
+                rows.length === 0 ? (
+                  <Empty
+                    action={
+                      <Button size="sm" onClick={() => setCreating(true)}>
+                        新建第一场考试
+                      </Button>
+                    }
+                  >
+                    这个班还没有考试记录，新建考试后可以录入各科成绩并查看分析。
+                  </Empty>
+                ) : (
+                  <div className="rounded-md border bg-card">
+                    <Table className="min-w-[38rem]">
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead className="w-28">日期</TableHead>
+                          <TableHead className="min-w-48">考试</TableHead>
+                          <TableHead className="w-24">类型</TableHead>
+                          <TableHead className="min-w-36">科目</TableHead>
+                          <TableHead className="w-20 text-right">已录</TableHead>
+                          <TableHead className="w-28 text-right">均分</TableHead>
+                          <TableHead className="w-24 text-right">及格率</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {rows.map((e) => (
+                          <TableRow
+                            key={e.id}
+                            className="cursor-pointer"
+                            onClick={() => navigate({ to: "/exams/$id", params: { id: String(e.id) } })}
+                          >
+                            <TableCell className="text-muted-foreground tabular-nums">{e.date ?? "—"}</TableCell>
+                            <TableCell className="font-medium whitespace-normal">
+                              <Link
+                                to="/exams/$id"
+                                params={{ id: String(e.id) }}
+                                onClick={(ev) => ev.stopPropagation()}
+                                className="text-brand underline-offset-2 hover:underline"
+                              >
+                                {e.title}
+                              </Link>
+                            </TableCell>
+                            <TableCell className="text-muted-foreground">
+                              {examTypes[e.type as ExamType] ?? e.type}
+                            </TableCell>
+                            <TableCell className="text-muted-foreground">
+                              {e.subjects.map((s) => s.name).join("、")}
+                            </TableCell>
+                            <TableCell className="text-right tabular-nums">{e.entered}</TableCell>
+                            <TableCell className="text-right tabular-nums">
+                              {fmt(e.mainStats.avg)}
+                              {e.mainStats.avg != null && e.mainSubject === "总分" && (
+                                <span className="text-xs text-muted-foreground">（总分）</span>
+                              )}
+                            </TableCell>
+                            <TableCell className="text-right tabular-nums">{pct(e.mainStats.passRate)}</TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  </div>
+                )
+              }
+            </QueryState>
           )
         }
       </QueryState>
@@ -103,12 +139,6 @@ function ExamsPage() {
     </div>
   )
 }
-
-type SubjectDraft = { uid: number; name: string; full: string; inTotal: boolean }
-
-// 科目行的临时编号（只用作 React key）
-let nextUid = 1
-const draftOf = (name: string, full: string): SubjectDraft => ({ uid: nextUid++, name, full, inTotal: true })
 
 const presets: { label: string; subjects: SubjectDraft[] }[] = [
   { label: "英语", subjects: [draftOf("英语", "100")] },
@@ -168,9 +198,6 @@ function NewExamDialog(props: {
       // useOpMutation.onError 已提示
     }
   }
-
-  const setSubject = (i: number, patch: Partial<SubjectDraft>) =>
-    setSubjects((xs) => xs.map((x, j) => (j === i ? { ...x, ...patch } : x)))
 
   return (
     <Dialog open={props.open} onOpenChange={props.onOpenChange}>
@@ -246,49 +273,7 @@ function NewExamDialog(props: {
               </div>
             }
           >
-            <div className="space-y-2">
-              {subjects.map((s, i) => (
-                <div key={s.uid} className="flex items-center gap-2.5 text-sm">
-                  <Input
-                    value={s.name}
-                    onChange={(e) => setSubject(i, { name: e.target.value })}
-                    placeholder="科目"
-                    className="flex-1"
-                    aria-label="科目"
-                  />
-                  <span className="text-muted-foreground">满分</span>
-                  <Input
-                    value={s.full}
-                    inputMode="decimal"
-                    onChange={(e) => setSubject(i, { full: e.target.value })}
-                    className="w-20 tabular-nums"
-                    aria-label="满分"
-                  />
-                  <Label className="font-normal whitespace-nowrap">
-                    <Checkbox checked={s.inTotal} onCheckedChange={(on) => setSubject(i, { inTotal: on === true })} />
-                    计入总分
-                  </Label>
-                  <Button
-                    type="button"
-                    size="icon-sm"
-                    variant="ghost"
-                    className={cn("text-muted-foreground", subjects.length === 1 && "invisible")}
-                    aria-label="删除这一科"
-                    onClick={() => setSubjects((xs) => xs.filter((_, j) => j !== i))}
-                  >
-                    ✕
-                  </Button>
-                </div>
-              ))}
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => setSubjects((xs) => [...xs, draftOf("", "100")])}
-              >
-                + 加一科
-              </Button>
-            </div>
+            <ExamSubjectFields subjects={subjects} setSubjects={setSubjects} />
           </Field>
 
           <DialogFooter>

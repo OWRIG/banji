@@ -21,4 +21,4 @@ export type WebModule = {
   ProfileCard?: ComponentType<{ profile: OpData<"students.profile"> }>
 }
 
-export const webModules: WebModule[] = [checksWeb, examsWeb, notesWeb, pointsWeb]
+export const webModules: WebModule[] = [checksWeb, pointsWeb, examsWeb, notesWeb]

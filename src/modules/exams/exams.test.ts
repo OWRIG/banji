@@ -207,6 +207,12 @@ describe("考后分析", () => {
     const out = await runOp(ops["exams.awardProgress"], award, as)
     expect(out.data.winners.map((w) => w.student.name)).toEqual(["王芳", "赵四"])
     expect(await points("王芳")).toBe(before + 2)
+    const profile = await runOp(ops["students.profile"], { student: "王芳", class: "705" }, as)
+    const source = profile.data.sections.points?.events.find((event) => event.sourceType === "exam_award")?.source
+    expect(source).toEqual({
+      label: "U2",
+      href: `/exams/${profile.data.sections.exams?.history.at(-1)?.examId}?tab=analysis`,
+    })
 
     // 再来一次：不重复加分
     await runOp(ops["exams.awardProgress"], award, as)

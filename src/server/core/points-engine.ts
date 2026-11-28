@@ -9,6 +9,8 @@ import type { Ctx } from "./define"
 //
 // 模块只需要回答一个问题："这些来源记录里，哪些学生满足触发条件？"
 
+type PointSourceDescription = { label: string; href?: string }
+
 export type PointSource = {
   /** 来源类型，例如 check_result。写进积分流水的 source_type */
   sourceType: string
@@ -19,6 +21,7 @@ export type PointSource = {
    * sourceIds 有值时只看这些来源记录（已删除的记录自然查不到，它们的积分会被撤销）；为空表示全部。
    */
   awards: (ctx: Ctx, trigger: string, sourceIds?: number[]) => Promise<{ sourceId: number; studentId: number }[]>
+  describe?: (sourceIds: number[]) => Promise<Map<number, PointSourceDescription>>
 }
 
 const sources = new Map<string, PointSource>()
@@ -30,6 +33,24 @@ export function registerPointSource(source: PointSource) {
 /** 所有触发条件（规则设置页用） */
 export function allTriggers() {
   return Object.assign({}, ...[...sources.values()].map((s) => s.triggers)) as Record<string, string>
+}
+
+export async function describePointSources(events: { sourceType: string | null; sourceId: number | null }[]) {
+  const idsByType = new Map<string, Set<number>>()
+  for (const { sourceType, sourceId } of events) {
+    if (!sourceType || sourceId == null) continue
+    const ids = idsByType.get(sourceType) ?? new Set<number>()
+    ids.add(sourceId)
+    idsByType.set(sourceType, ids)
+  }
+  const descriptions = new Map<string, Map<number, PointSourceDescription>>()
+  await Promise.all(
+    [...idsByType].map(async ([type, ids]) => {
+      const describe = sources.get(type)?.describe
+      if (describe) descriptions.set(type, await describe([...ids]))
+    }),
+  )
+  return descriptions
 }
 
 /**

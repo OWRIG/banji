@@ -17,7 +17,12 @@ import { callOp, useUndo } from "@/web/lib/ops"
 
 export function useDangerOp<N extends OpName>(
   name: N,
-  opts: { title: string; describe: (preview: OpData<N>) => ReactNode; onDone?: () => void | Promise<void> },
+  opts: {
+    title: string
+    confirmLabel?: string
+    describe: (preview: OpData<N>) => ReactNode
+    onDone?: () => void | Promise<void>
+  },
 ) {
   const queryClient = useQueryClient()
   const undo = useUndo()
@@ -65,7 +70,7 @@ export function useDangerOp<N extends OpName>(
             取消
           </Button>
           <Button variant="destructive" onClick={confirm} disabled={busy}>
-            确认
+            {busy ? "处理中…" : (opts.confirmLabel ?? "确认")}
           </Button>
         </DialogFooter>
       </DialogContent>

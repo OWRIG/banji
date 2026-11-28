@@ -16,10 +16,11 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
   )
 }
 
-export function Empty({ children }: { children: ReactNode }) {
+export function Empty({ children, action }: { children: ReactNode; action?: ReactNode }) {
   return (
-    <div className="rounded-md border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
-      {children}
+    <div className="flex flex-col items-center gap-3 rounded-md border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
+      <div>{children}</div>
+      {action && <div className="no-print flex flex-wrap justify-center gap-2">{action}</div>}
     </div>
   )
 }
@@ -50,13 +51,13 @@ export function ClassTabs({
   }
   if (classes.length < 2 && !allowAll) return null
   return (
-    <div className="no-print mb-3 inline-flex rounded-md border bg-card p-0.5 text-sm">
+    <div className="no-print mb-3 inline-flex max-w-full overflow-x-auto rounded-md border bg-card p-0.5 text-sm">
       {allowAll && (
         <button
           type="button"
           onClick={() => pick(null)}
           className={cn(
-            "rounded px-3 py-1.5 text-muted-foreground transition-colors hover:text-foreground md:px-2.5 md:py-0.5",
+            "shrink-0 whitespace-nowrap rounded px-3 py-1.5 text-muted-foreground transition-colors hover:text-foreground md:px-2.5 md:py-0.5",
             selected === null && "bg-muted font-medium text-foreground",
           )}
         >
@@ -69,7 +70,7 @@ export function ClassTabs({
           type="button"
           onClick={() => pick(c.code)}
           className={cn(
-            "rounded px-3 py-1.5 text-muted-foreground transition-colors hover:text-foreground md:px-2.5 md:py-0.5",
+            "shrink-0 whitespace-nowrap rounded px-3 py-1.5 text-muted-foreground transition-colors hover:text-foreground md:px-2.5 md:py-0.5",
             selected === c.code && "bg-muted font-medium text-foreground",
           )}
         >

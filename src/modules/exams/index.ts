@@ -30,6 +30,16 @@ export const examsModule = defineModule({
     {
       sourceType: AWARD_SOURCE,
       triggers: { "exams.top_progress": "考试进步前列（在考试分析里点「进步奖励」后入账）" },
+      describe: async (sourceIds) => {
+        const rows = await db
+          .select({ sourceId: examAwards.id, examId: exams.id, title: exams.title })
+          .from(examAwards)
+          .innerJoin(exams, eq(exams.id, examAwards.examId))
+          .where(inArray(examAwards.id, sourceIds))
+        return new Map(
+          rows.map((row) => [row.sourceId, { label: row.title, href: `/exams/${row.examId}?tab=analysis` }]),
+        )
+      },
       awards: async (ctx, trigger, sourceIds) => {
         if (trigger !== "exams.top_progress") return []
         const rows = await ctx.db

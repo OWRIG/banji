@@ -17,11 +17,21 @@ import {
 } from "@/modules/checks/shared"
 import type { OpData } from "@/server/registry"
 import { fmt, pct } from "@/shared/format"
+import { ActionMenu } from "@/web/components/action-menu"
 import { Empty, PageHeader, QueryState, Stat } from "@/web/components/common"
 import { useDangerOp } from "@/web/components/danger"
 import { EntrySaveStatus } from "@/web/components/entry-save-status"
 import { Button } from "@/web/components/ui/button"
 import { Checkbox } from "@/web/components/ui/checkbox"
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/web/components/ui/dialog"
 import { Input } from "@/web/components/ui/input"
 import { Label } from "@/web/components/ui/label"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/web/components/ui/table"
@@ -51,6 +61,7 @@ function CheckEditor({ detail }: { detail: Detail }) {
   const clear = useOpMutation("pending.clear")
   const del = useDangerOp("checks.delete", {
     title: "删除这场检查？",
+    confirmLabel: "确认删除",
     describe: (p) => (
       <p>
         将删除「{p.title}」以及 {p.removedResults} 条登记结果，由它产生的自动积分会一起撤销。
@@ -97,7 +108,7 @@ function CheckEditor({ detail }: { detail: Detail }) {
   )
   const busyIds = Object.fromEntries(Object.keys(autosave.drafts).map((id) => [id, autosave.saving]))
 
-  const update = useOpMutation("checks.update")
+  const exempt = useOpMutation("checks.record")
 
   function save(index: number, value: string) {
     autosave.queue.edit([{ key: String(rows[index].student.id), value }], true)
@@ -174,6 +185,12 @@ function CheckEditor({ detail }: { detail: Detail }) {
 
   return (
     <div>
+      <Link
+        to="/checks"
+        className="no-print mb-1.5 inline-flex items-center text-xs text-muted-foreground hover:text-brand hover:underline"
+      >
+        ← 默写过关
+      </Link>
       <PageHeader
         title={check.title}
         subtitle={
@@ -187,23 +204,14 @@ function CheckEditor({ detail }: { detail: Detail }) {
         }
         actions={
           <>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => update.mutate({ check: check.id, requirePass: !check.requirePass })}
-              title={check.requirePass ? "关闭后不再产生待过关" : "打开后未达标的学生进入待过关名单"}
-            >
-              {check.requirePass ? "关闭过关判定" : "开启过关判定"}
-            </Button>
-            <Button size="sm" variant="outline" onClick={exportCsv}>
-              导出 CSV
-            </Button>
-            <Button size="sm" variant="outline" onClick={() => window.print()}>
-              打印
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => del.start({ check: check.id })}>
-              删除
-            </Button>
+            <EditCheckDialog check={check} />
+            <ActionMenu
+              items={[
+                { label: "导出 CSV", onSelect: exportCsv, disabled: rows.length === 0 },
+                { label: "打印", onSelect: () => window.print() },
+              ]}
+              danger={{ label: "删除检查", onSelect: () => void del.start({ check: check.id }) }}
+            />
           </>
         }
       />
@@ -212,7 +220,7 @@ function CheckEditor({ detail }: { detail: Detail }) {
       {check.missingDeadline && (
         <p className="mb-2 text-xs text-muted-foreground">
           {detail.missingRule?.enabled
-            ? `未登记扣分：截止 ${check.missingDeadline} 当天结束（北京时间），仍未登记每人 ${fmt(detail.missingRule.delta)} 分；补填自动退回，请假、免测不扣。`
+            ? `未登记扣分：截止 ${check.missingDeadline} 当天结束（北京时间），仍未登记每人 ${fmt(detail.missingRule.delta)} 分；补填或清空登记会退回，请假、免测不扣。`
             : "当天未登记扣分规则已停用。"}
         </p>
       )}
@@ -316,7 +324,19 @@ function CheckEditor({ detail }: { detail: Detail }) {
         </p>
       </div>
       <EntrySaveStatus state={autosave} onRetry={autosave.queue.retry} onDiscard={autosave.queue.discard} />
-      {rows.length === 0 && <Empty>班级里还没有学生，请先到学生档案添加学生。</Empty>}
+      {rows.length === 0 && (
+        <Empty
+          action={
+            <Button asChild size="sm" variant="outline">
+              <Link to="/settings" hash="import-roster" hashScrollIntoView>
+                去导入名册
+              </Link>
+            </Button>
+          }
+        >
+          这个班还没有学生，先导入名册就能开始登记。
+        </Empty>
+      )}
       <div className={cn(view === "overview" ? "" : "hidden print:block")}>
         <CheckOverview rows={rows} requirePass={check.requirePass} />
       </div>
@@ -326,6 +346,7 @@ function CheckEditor({ detail }: { detail: Detail }) {
             rows={rows}
             mode={check.mode}
             requirePass={check.requirePass}
+            tracksMissing={!!check.missingDeadline}
             busyIds={busyIds}
             onToggle={toggleReciteTick}
           />
@@ -351,11 +372,18 @@ function CheckEditor({ detail }: { detail: Detail }) {
                   <TableRow key={r.student.id}>
                     <TableCell className="py-1 text-muted-foreground tabular-nums">{r.student.studentNo}</TableCell>
                     <TableCell className="py-1 font-medium">
-                      <Link to="/students/$id" params={{ id: String(r.student.id) }} className="hover:underline">
+                      <Link
+                        to="/students/$id"
+                        params={{ id: String(r.student.id) }}
+                        className="text-brand underline-offset-2 hover:underline"
+                      >
                         {r.student.name}
                       </Link>
                       {r.missingPoints < 0 && (
                         <span className="ml-1 text-xs text-destructive">未登记 {fmt(r.missingPoints)}</span>
+                      )}
+                      {check.missingDeadline && !r.expected && !r.result && (
+                        <div className="text-xs text-muted-foreground">免未登记扣分</div>
                       )}
                     </TableCell>
                     {detail.previousCheck && (
@@ -373,6 +401,7 @@ function CheckEditor({ detail }: { detail: Detail }) {
                               key={m}
                               size="xs"
                               disabled={busy}
+                              className="h-8 px-2.5 md:h-6 md:px-2"
                               variant={r.result?.mark === m ? "default" : "outline"}
                               onClick={() => quick(i, r.result?.mark === m ? "" : marks[m])}
                             >
@@ -403,6 +432,7 @@ function CheckEditor({ detail }: { detail: Detail }) {
                             <Button
                               size="xs"
                               variant="ghost"
+                              className="h-8 px-2 md:h-6 md:px-1.5"
                               disabled={busy}
                               tabIndex={-1}
                               onClick={() => quick(i, String(check.fullScore))}
@@ -412,6 +442,7 @@ function CheckEditor({ detail }: { detail: Detail }) {
                             <Button
                               size="xs"
                               variant="ghost"
+                              className="h-8 px-2 md:h-6 md:px-1.5"
                               disabled={busy}
                               tabIndex={-1}
                               onClick={() => quick(i, "请假")}
@@ -420,6 +451,19 @@ function CheckEditor({ detail }: { detail: Detail }) {
                             </Button>
                           </span>
                         </div>
+                      )}
+                      {!r.result && r.missingPoints < 0 && (
+                        <Button
+                          size="xs"
+                          variant="outline"
+                          className="mt-1"
+                          disabled={!!autosave.drafts[r.student.id] || exempt.isPending}
+                          onClick={() =>
+                            exempt.mutate({ check: check.id, results: [{ student: r.student.id, value: null }] })
+                          }
+                        >
+                          免未登记扣分
+                        </Button>
                       )}
                     </TableCell>
                     {check.requirePass && (
@@ -438,17 +482,117 @@ function CheckEditor({ detail }: { detail: Detail }) {
   )
 }
 
+function EditCheckDialog({ check }: { check: Detail["check"] }) {
+  const [open, setOpen] = useState(false)
+  const [requirePass, setRequirePass] = useState(check.requirePass)
+  const update = useOpMutation("checks.update")
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next) setRequirePass(check.requirePass)
+        setOpen(next)
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button size="sm" variant="outline">
+          编辑检查
+        </Button>
+      </DialogTrigger>
+      <DialogContent aria-describedby={undefined}>
+        <DialogHeader>
+          <DialogTitle>编辑检查</DialogTitle>
+        </DialogHeader>
+        <form
+          key={`${check.id}-${open}`}
+          className="space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault()
+            const fields = new FormData(event.currentTarget)
+            update.mutate(
+              {
+                check: check.id,
+                title: String(fields.get("title")),
+                date: String(fields.get("date")) || null,
+                requirePass,
+                passLine: requirePass && check.mode === "score" ? Number(fields.get("passLine")) : undefined,
+                fullScore: check.mode === "score" ? Number(fields.get("fullScore")) : undefined,
+              },
+              { onSuccess: () => setOpen(false) },
+            )
+          }}
+        >
+          <Label className="grid gap-1.5">
+            标题 / 检查内容
+            <Input name="title" defaultValue={check.title} maxLength={100} autoFocus required />
+          </Label>
+          <Label className="grid gap-1.5">
+            日期（可空）
+            <Input name="date" type="date" defaultValue={check.date ?? ""} />
+          </Label>
+          <Label>
+            <Checkbox checked={requirePass} onCheckedChange={(checked) => setRequirePass(checked === true)} />
+            判定过关
+          </Label>
+          {check.mode === "score" && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Label className="grid gap-1.5">
+                满分
+                <Input
+                  name="fullScore"
+                  type="number"
+                  min={0.01}
+                  step="any"
+                  defaultValue={check.fullScore}
+                  className="tabular-nums"
+                  required
+                />
+              </Label>
+              {requirePass && (
+                <Label className="grid gap-1.5">
+                  过关线
+                  <Input
+                    name="passLine"
+                    type="number"
+                    min={0}
+                    step="any"
+                    defaultValue={check.passLine}
+                    className="tabular-nums"
+                    required
+                  />
+                </Label>
+              )}
+            </div>
+          )}
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button type="button" variant="outline">
+                取消
+              </Button>
+            </DialogClose>
+            <Button type="submit" disabled={update.isPending}>
+              保存修改
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 /** 背书简洁勾选名单：桌面按学号从上到下、从左到右分 2~3 栏，手机单栏整行可点。 */
 function ReciteChecklist({
   rows,
   mode,
   requirePass,
+  tracksMissing,
   busyIds,
   onToggle,
 }: {
   rows: Row[]
   mode: string
   requirePass: boolean
+  tracksMissing: boolean
   busyIds: Record<number, boolean>
   onToggle: (index: number) => void
 }) {
@@ -499,7 +643,9 @@ function ReciteChecklist({
                 {row.status === "failed" && row.result?.clearedAt ? "·已补过" : ""}
               </span>
             ) : (
-              <span className="shrink-0 text-xs text-muted-foreground">未登记</span>
+              <span className="shrink-0 text-xs text-muted-foreground">
+                {tracksMissing && !row.expected ? "免未登记扣分" : "未登记"}
+              </span>
             )}
           </Label>
         )
@@ -546,7 +692,7 @@ function StatusCell({ row, onClear }: { row: Row; onClear: () => void }) {
     return (
       <span className="flex items-center gap-2">
         <span className="text-destructive">✕ 待过关</span>
-        <Button size="xs" variant="outline" className="no-print" onClick={onClear}>
+        <Button size="xs" variant="outline" className="no-print h-7 px-2.5 md:h-6 md:px-2" onClick={onClear}>
           已过关
         </Button>
       </span>

@@ -3,6 +3,7 @@ import { useState } from "react"
 import { z } from "zod"
 import { type Mark, marks } from "@/modules/checks/shared"
 import { fmt } from "@/shared/format"
+import { ActionMenu } from "@/web/components/action-menu"
 import { ClassTabs, Empty, PageHeader, QueryState } from "@/web/components/common"
 import { Badge } from "@/web/components/ui/badge"
 import { Button } from "@/web/components/ui/button"
@@ -45,6 +46,21 @@ function PendingPage() {
     }
   }
 
+  function exportCsv() {
+    if (!list.data?.length) return
+    downloadCsv("待过关名单", [
+      ["班级", "学号", "姓名", "检查", "日期", "成绩"],
+      ...list.data.map((p) => [
+        p.className,
+        p.student.studentNo,
+        p.student.name,
+        p.check.title,
+        p.check.date,
+        p.score != null ? fmt(p.score) : marks[p.mark as Mark],
+      ]),
+    ])
+  }
+
   return (
     <div>
       <PageHeader
@@ -53,33 +69,16 @@ function PendingPage() {
         actions={
           <>
             {selected.size > 0 && (
-              <Button size="sm" onClick={() => clearIds([...selected])}>
-                选中的 {selected.size} 条已过关
+              <Button size="sm" disabled={clear.isPending} onClick={() => clearIds([...selected])}>
+                标为已过关（{selected.size} 条）
               </Button>
             )}
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() =>
-                list.data &&
-                downloadCsv("待过关名单", [
-                  ["班级", "学号", "姓名", "检查", "日期", "成绩"],
-                  ...list.data.map((p) => [
-                    p.className,
-                    p.student.studentNo,
-                    p.student.name,
-                    p.check.title,
-                    p.check.date,
-                    p.score != null ? fmt(p.score) : marks[p.mark as Mark],
-                  ]),
-                ])
-              }
-            >
-              导出 CSV
-            </Button>
-            <Button size="sm" variant="outline" onClick={() => window.print()}>
-              打印
-            </Button>
+            <ActionMenu
+              items={[
+                { label: "导出 CSV", onSelect: exportCsv, disabled: !list.data?.length },
+                { label: "打印", onSelect: () => window.print() },
+              ]}
+            />
           </>
         }
       />
@@ -90,7 +89,18 @@ function PendingPage() {
       />
       <QueryState query={list}>
         {(items) => {
-          if (items.length === 0) return <Empty>✓ 没有待过关的记录</Empty>
+          if (items.length === 0)
+            return (
+              <Empty
+                action={
+                  <Button asChild size="sm" variant="outline">
+                    <Link to="/checks">去默写过关</Link>
+                  </Button>
+                }
+              >
+                ✓ 当前没有待过关的记录。
+              </Empty>
+            )
           const groups = new Map<number, { name: string; studentNo: string; className: string; items: typeof items }>()
           for (const p of items) {
             const g = groups.get(p.student.id) ?? {
@@ -103,44 +113,64 @@ function PendingPage() {
             groups.set(p.student.id, g)
           }
           return (
-            <div className="space-y-1.5">
-              <p className="text-xs text-muted-foreground">
+            <div className="space-y-2">
+              <p className="text-xs text-muted-foreground tabular-nums">
                 共 {groups.size} 人、{items.length} 条
               </p>
               {[...groups.entries()].map(([sid, g]) => (
-                <div key={sid} className="flex flex-wrap items-center gap-2.5 rounded-md border bg-card px-3 py-2">
-                  <div className="w-28 shrink-0">
-                    <Link
-                      to="/students/$id"
-                      params={{ id: String(sid) }}
-                      className="text-sm font-medium hover:underline"
-                    >
-                      {g.name}
-                    </Link>
-                    <div className="text-xs text-muted-foreground tabular-nums">
-                      {search.class ? g.studentNo : `${g.className} · ${g.studentNo}`}
+                <div
+                  key={sid}
+                  className="flex flex-col gap-2.5 rounded-md border bg-card px-3 py-2.5 sm:flex-row sm:items-center"
+                >
+                  <div className="flex items-center justify-between gap-2 sm:block sm:w-28 sm:shrink-0">
+                    <div className="min-w-0">
+                      <Link
+                        to="/students/$id"
+                        params={{ id: String(sid) }}
+                        className="text-sm font-medium text-brand underline-offset-2 hover:underline"
+                      >
+                        {g.name}
+                      </Link>
+                      <div className="text-xs text-muted-foreground tabular-nums">
+                        {search.class ? g.studentNo : `${g.className} · ${g.studentNo}`}
+                      </div>
                     </div>
+                    <Button
+                      size="xs"
+                      variant="outline"
+                      className="no-print h-8 shrink-0 px-2.5 sm:hidden"
+                      disabled={clear.isPending}
+                      onClick={() => clearIds(g.items.map((p) => p.resultId))}
+                    >
+                      全部已过关
+                    </Button>
                   </div>
-                  <div className="flex flex-1 flex-wrap gap-1.5">
+                  <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
                     {g.items.map((p) => (
                       <div
                         key={p.resultId}
-                        className="flex items-center gap-1.5 rounded border bg-background px-2 py-0.5 text-sm"
+                        className="flex max-w-full items-center gap-1.5 rounded border bg-background px-2 py-1 text-sm"
                       >
                         <Checkbox
-                          aria-label={`选择 ${p.check.title}`}
+                          aria-label={`选择 ${g.name} ${p.check.title}`}
                           className="no-print"
                           checked={selected.has(p.resultId)}
                           onCheckedChange={() => toggle(p.resultId)}
                         />
-                        <Link to="/checks/$id" params={{ id: String(p.check.id) }} className="hover:underline">
+                        <Link
+                          to="/checks/$id"
+                          params={{ id: String(p.check.id) }}
+                          className="min-w-0 truncate text-brand underline-offset-2 hover:underline"
+                        >
                           {p.check.title}
                         </Link>
-                        <Badge variant="destructive" className="tabular-nums">
+                        <Badge variant="destructive" className="shrink-0 tabular-nums">
                           {p.score != null ? fmt(p.score) : marks[p.mark as Mark]}
                         </Badge>
                         {p.check.date && (
-                          <span className="text-xs text-muted-foreground tabular-nums">{p.check.date.slice(5)}</span>
+                          <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                            {p.check.date.slice(5)}
+                          </span>
                         )}
                       </div>
                     ))}
@@ -148,7 +178,8 @@ function PendingPage() {
                   <Button
                     size="xs"
                     variant="outline"
-                    className="no-print"
+                    className="no-print hidden shrink-0 sm:inline-flex"
+                    disabled={clear.isPending}
                     onClick={() => clearIds(g.items.map((p) => p.resultId))}
                   >
                     全部已过关

@@ -48,11 +48,11 @@ export const notesWeb: WebModule = {
             className="h-20"
           />
           <Button size="sm" onClick={save} disabled={!text.trim() || add.isPending}>
-            保存
+            保存记录
           </Button>
         </div>
         {data.notes.length === 0 ? (
-          <p className="text-sm text-muted-foreground">还没有记录</p>
+          <p className="text-sm text-muted-foreground">还没有谈话记录，在上方输入要点即可保存。</p>
         ) : (
           <ul className="space-y-1.5 text-sm">
             {data.notes.map((n) => (
@@ -62,7 +62,7 @@ export const notesWeb: WebModule = {
                   <span>{noteKinds[n.kind as NoteKind] ?? n.kind}</span>
                   <button
                     type="button"
-                    className="no-print ml-auto hover:text-destructive"
+                    className="no-print ml-auto rounded px-1.5 py-0.5 hover:text-destructive"
                     onClick={() => del.mutate({ id: n.id })}
                   >
                     删除

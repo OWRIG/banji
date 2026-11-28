@@ -18,9 +18,11 @@ describe("模块登记", () => {
     await expect(new Ctx("test").insert(stray, { id: 1 })).rejects.toThrow(/没有登记/)
   })
 
-  it("各模块的自动积分规则在初始化时补齐", async () => {
+  it("初始化补齐模块的自动规则，老库已有常用原因时保留老师的配置", async () => {
+    await runOp(ops["rules.save"], { name: "老师已有的原因", delta: 2 }, as)
     await initModules()
     const rules = (await runOp(ops["rules.list"], {}, as)).data
+    expect(rules.filter((r) => !r.autoTrigger).map((r) => r.name)).toEqual(["老师已有的原因"])
     expect(rules.map((r) => r.autoTrigger).filter(Boolean)).toEqual(
       expect.arrayContaining(["checks.dictation_full", "checks.recite_first_pass"]),
     )

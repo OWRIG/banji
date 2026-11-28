@@ -13,13 +13,26 @@ import {
   scoreStatuses,
   TOTAL,
 } from "@/modules/exams/shared"
+import { draftOf, ExamSubjectFields } from "@/modules/exams/subject-fields"
 import type { OpData } from "@/server/registry"
 import { fmt, pct } from "@/shared/format"
+import { ActionMenu } from "@/web/components/action-menu"
 import { Empty, PageHeader, Picker, QueryState } from "@/web/components/common"
 import { useDangerOp } from "@/web/components/danger"
 import { EntrySaveStatus } from "@/web/components/entry-save-status"
 import { Button } from "@/web/components/ui/button"
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/web/components/ui/dialog"
 import { Input } from "@/web/components/ui/input"
+import { Label } from "@/web/components/ui/label"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/web/components/ui/table"
 import { downloadCsv } from "@/web/lib/csv"
 import { useOp, useOpMutation } from "@/web/lib/ops"
@@ -70,6 +83,7 @@ function Header({ detail }: { detail: Detail }) {
   const navigate = useNavigate()
   const del = useDangerOp("exams.delete", {
     title: "删除这场考试？",
+    confirmLabel: "确认删除",
     describe: (p) => (
       <p>
         将删除「{p.title}」和 {p.students} 名学生的成绩
@@ -96,6 +110,12 @@ function Header({ detail }: { detail: Detail }) {
 
   return (
     <>
+      <Link
+        to="/exams"
+        className="no-print mb-1.5 inline-flex items-center text-xs text-muted-foreground hover:text-brand hover:underline"
+      >
+        ← 考试成绩
+      </Link>
       <PageHeader
         title={exam.title}
         subtitle={
@@ -107,20 +127,116 @@ function Header({ detail }: { detail: Detail }) {
         }
         actions={
           <>
-            <Button size="sm" variant="outline" onClick={exportCsv}>
-              导出 CSV
-            </Button>
-            <Button size="sm" variant="outline" onClick={() => window.print()}>
-              打印
-            </Button>
-            <Button size="sm" variant="ghost" onClick={() => del.start({ exam: exam.id })}>
-              删除
-            </Button>
+            <EditExamDialog exam={exam} />
+            <ActionMenu
+              items={[
+                { label: "导出 CSV", onSelect: exportCsv, disabled: detail.rows.length === 0 },
+                { label: "打印", onSelect: () => window.print() },
+              ]}
+              danger={{ label: "删除考试", onSelect: () => void del.start({ exam: exam.id }) }}
+            />
           </>
         }
       />
       {del.dialog}
     </>
+  )
+}
+
+function EditExamDialog({ exam }: { exam: Detail["exam"] }) {
+  const [open, setOpen] = useState(false)
+  const [type, setType] = useState<ExamType>(exam.type as ExamType)
+  const [subjects, setSubjects] = useState(() => exam.subjects.map((s) => draftOf(s.name, String(s.full), s.inTotal)))
+  const update = useOpMutation("exams.update")
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next) {
+          setType(exam.type as ExamType)
+          setSubjects(exam.subjects.map((s) => draftOf(s.name, String(s.full), s.inTotal)))
+        }
+        setOpen(next)
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button size="sm" variant="outline">
+          编辑考试
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-h-[85dvh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>编辑考试</DialogTitle>
+          <DialogDescription>已有成绩的科目保留原名称。可修改满分、是否计入总分，或添加科目。</DialogDescription>
+        </DialogHeader>
+        <form
+          key={`${exam.id}-${open}`}
+          className="space-y-4"
+          onSubmit={(event) => {
+            event.preventDefault()
+            const fields = new FormData(event.currentTarget)
+            update.mutate(
+              {
+                exam: exam.id,
+                title: String(fields.get("title")),
+                date: String(fields.get("date")) || null,
+                type,
+                paperGroup: String(fields.get("paperGroup")).trim() || null,
+                subjects: subjects.map((s) => ({ name: s.name, full: Number(s.full), inTotal: s.inTotal })),
+              },
+              { onSuccess: () => setOpen(false) },
+            )
+          }}
+        >
+          <Label className="grid gap-1.5">
+            考试名称
+            <Input name="title" defaultValue={exam.title} maxLength={100} autoFocus required />
+          </Label>
+          <div className="space-y-1.5">
+            <span className="block text-sm font-medium">类型</span>
+            <div className="flex flex-wrap gap-1.5">
+              {(Object.keys(examTypes) as ExamType[]).map((k) => (
+                <Button
+                  key={k}
+                  type="button"
+                  size="sm"
+                  variant={type === k ? "default" : "outline"}
+                  onClick={() => setType(k)}
+                >
+                  {examTypes[k]}
+                </Button>
+              ))}
+            </div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Label className="grid gap-1.5">
+              日期（可空）
+              <Input name="date" type="date" defaultValue={exam.date ?? ""} />
+            </Label>
+            <Label className="grid gap-1.5">
+              同卷标记（可空）
+              <Input
+                name="paperGroup"
+                defaultValue={exam.paperGroup ?? ""}
+                maxLength={100}
+                placeholder="用于跨班对比"
+              />
+            </Label>
+          </div>
+          <ExamSubjectFields subjects={subjects} setSubjects={setSubjects} />
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button type="button" variant="outline">
+                取消
+              </Button>
+            </DialogClose>
+            <Button type="submit" disabled={update.isPending}>
+              保存修改
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -243,87 +359,105 @@ function ScoreEditor({ detail }: { detail: Detail }) {
         {hasTotal && " 总分自动相加，名次按本班总分计算（有导入的班排时用导入的）。"}
       </p>
       <EntrySaveStatus state={autosave} onRetry={autosave.queue.retry} onDiscard={autosave.queue.discard} />
-      <div className="rounded-md border bg-card">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead className="w-20">学号</TableHead>
-              <TableHead className="w-28">姓名</TableHead>
-              {exam.subjects.map((s) => (
-                <TableHead key={s.name} className="w-28">
-                  {s.name}
-                  <span className="font-normal">（{fmt(s.full)}）</span>
-                </TableHead>
-              ))}
-              {hasTotal && (
-                <>
-                  <TableHead className="w-20 text-right">{TOTAL}</TableHead>
-                  <TableHead className="w-16 text-right">班排</TableHead>
-                </>
-              )}
-              <TableHead>备注</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.map((r, i) => (
-              <TableRow key={r.student.id}>
-                <TableCell className="py-1 text-muted-foreground tabular-nums">{r.student.studentNo}</TableCell>
-                <TableCell className="py-1 font-medium whitespace-nowrap">
-                  <Link to="/students/$id" params={{ id: String(r.student.id) }} className="hover:underline">
-                    {r.student.name}
-                  </Link>
-                </TableCell>
-                {exam.subjects.map((s) => {
-                  const k = key(i, s.name)
-                  const cell = r.cells[s.name]
-                  return (
-                    <TableCell key={s.name} className="py-1">
-                      <Input
-                        ref={(el) => {
-                          inputs.current[k] = el
-                        }}
-                        value={autosave.drafts[k]?.value ?? cellText(cell)}
-                        aria-invalid={!!autosave.errors[k]}
-                        inputMode="decimal"
-                        aria-label={`${r.student.name} ${s.name}`}
-                        className={cn(
-                          "no-print h-9 w-20 tabular-nums md:h-7",
-                          !(k in autosave.drafts) && levelClass(cell?.score, s.full),
-                        )}
-                        onChange={(e) => autosave.queue.edit([{ key: k, value: e.target.value }])}
-                        onKeyDown={(e) => onKeyDown(e, i, s.name)}
-                        onBlur={(e) => void save(i, s.name, e.currentTarget.value.trim())}
-                        onPaste={(e) => void onPaste(e, i, s.name)}
-                        onFocus={(e) => e.currentTarget.select()}
-                      />
-                      <span className={cn("hidden tabular-nums print:inline", levelClass(cell?.score, s.full))}>
-                        {cellText(cell)}
-                      </span>
-                    </TableCell>
-                  )
-                })}
+      {rows.length === 0 ? (
+        <Empty
+          action={
+            <Button asChild size="sm" variant="outline">
+              <Link to="/settings" hash="import-roster" hashScrollIntoView>
+                去导入名册
+              </Link>
+            </Button>
+          }
+        >
+          这个班还没有学生，先导入名册就能录入成绩。
+        </Empty>
+      ) : (
+        <div className="rounded-md border bg-card">
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead className="w-20">学号</TableHead>
+                <TableHead className="w-28">姓名</TableHead>
+                {exam.subjects.map((s) => (
+                  <TableHead key={s.name} className="w-28">
+                    {s.name}
+                    <span className="font-normal">（{fmt(s.full)}）</span>
+                  </TableHead>
+                ))}
                 {hasTotal && (
                   <>
-                    <TableCell
-                      className={cn(
-                        "py-1 text-right font-medium tabular-nums",
-                        levelClass(r.cells[TOTAL]?.score, fullOf(exam.subjects, TOTAL)),
-                      )}
-                    >
-                      {fmt(r.cells[TOTAL]?.score)}
-                    </TableCell>
-                    <TableCell className="py-1 text-right text-muted-foreground tabular-nums">
-                      {r.cells[TOTAL]?.classRank ?? ""}
-                    </TableCell>
+                    <TableHead className="w-20 text-right">{TOTAL}</TableHead>
+                    <TableHead className="w-16 text-right">班排</TableHead>
                   </>
                 )}
-                <TableCell className="py-1 text-xs text-muted-foreground whitespace-normal">{r.note}</TableCell>
+                <TableHead>备注</TableHead>
               </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
-      <StatsTable stats={detail.stats} />
+            </TableHeader>
+            <TableBody>
+              {rows.map((r, i) => (
+                <TableRow key={r.student.id}>
+                  <TableCell className="py-1 text-muted-foreground tabular-nums">{r.student.studentNo}</TableCell>
+                  <TableCell className="py-1 font-medium whitespace-nowrap">
+                    <Link
+                      to="/students/$id"
+                      params={{ id: String(r.student.id) }}
+                      className="text-brand underline-offset-2 hover:underline"
+                    >
+                      {r.student.name}
+                    </Link>
+                  </TableCell>
+                  {exam.subjects.map((s) => {
+                    const k = key(i, s.name)
+                    const cell = r.cells[s.name]
+                    return (
+                      <TableCell key={s.name} className="py-1">
+                        <Input
+                          ref={(el) => {
+                            inputs.current[k] = el
+                          }}
+                          value={autosave.drafts[k]?.value ?? cellText(cell)}
+                          aria-invalid={!!autosave.errors[k]}
+                          inputMode="decimal"
+                          aria-label={`${r.student.name} ${s.name}`}
+                          className={cn(
+                            "no-print h-9 w-20 tabular-nums md:h-7",
+                            !(k in autosave.drafts) && levelClass(cell?.score, s.full),
+                          )}
+                          onChange={(e) => autosave.queue.edit([{ key: k, value: e.target.value }])}
+                          onKeyDown={(e) => onKeyDown(e, i, s.name)}
+                          onBlur={(e) => void save(i, s.name, e.currentTarget.value.trim())}
+                          onPaste={(e) => void onPaste(e, i, s.name)}
+                          onFocus={(e) => e.currentTarget.select()}
+                        />
+                        <span className={cn("hidden tabular-nums print:inline", levelClass(cell?.score, s.full))}>
+                          {cellText(cell)}
+                        </span>
+                      </TableCell>
+                    )
+                  })}
+                  {hasTotal && (
+                    <>
+                      <TableCell
+                        className={cn(
+                          "py-1 text-right font-medium tabular-nums",
+                          levelClass(r.cells[TOTAL]?.score, fullOf(exam.subjects, TOTAL)),
+                        )}
+                      >
+                        {fmt(r.cells[TOTAL]?.score)}
+                      </TableCell>
+                      <TableCell className="py-1 text-right text-muted-foreground tabular-nums">
+                        {r.cells[TOTAL]?.classRank ?? ""}
+                      </TableCell>
+                    </>
+                  )}
+                  <TableCell className="py-1 text-xs text-muted-foreground whitespace-normal">{r.note}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
+      )}
+      {rows.length > 0 && <StatsTable stats={detail.stats} />}
     </div>
   )
 }
@@ -502,7 +636,11 @@ function Analysis({ detail }: { detail: Detail }) {
                           <TableRow key={`${p.exam.id}-${s.subject}-theirs`} className="text-muted-foreground">
                             <TableCell />
                             <TableCell>
-                              <Link to="/exams/$id" params={{ id: String(p.exam.id) }} className="hover:underline">
+                              <Link
+                                to="/exams/$id"
+                                params={{ id: String(p.exam.id) }}
+                                className="text-brand underline-offset-2 hover:underline"
+                              >
                                 {p.className}
                               </Link>
                             </TableCell>
@@ -549,7 +687,7 @@ function ProgressList({
               <Link
                 to="/students/$id"
                 params={{ id: String(r.student.id) }}
-                className="w-16 font-medium hover:underline"
+                className="w-16 font-medium text-brand underline-offset-2 hover:underline"
               >
                 {r.student.name}
               </Link>
@@ -585,7 +723,7 @@ function BorderList({ title, rows }: { title: string; rows: OpData<"exams.analyz
               <Link
                 to="/students/$id"
                 params={{ id: String(r.student.id) }}
-                className="w-16 font-medium hover:underline"
+                className="w-16 font-medium text-brand underline-offset-2 hover:underline"
               >
                 {r.student.name}
               </Link>

@@ -1,19 +1,41 @@
+import { eq } from "drizzle-orm"
 import { db } from "@/server/db"
-import { pointRules } from "@/server/db/schema"
+import { pointRules, settings } from "@/server/db/schema"
 
-// 积分规则的初始数据：只有模块带来的自动规则，按 auto_trigger 补齐（以后新增模块，老用户也会自动得到它的默认规则）。
-// 加分尽量由系统自动结算；老师手动只做扣分（写原因），见 points.deduct。
+// 启动时补齐模块的自动规则；老师可手动加分和扣分，常用原因只在初始化时提供一次。
 
 export type AutoRuleSeed = { name: string; delta: number; autoTrigger: string }
 
-export async function seedRules(autoRules: AutoRuleSeed[]) {
-  const existing = await db.select().from(pointRules)
-  let sort = existing.reduce((m, r) => Math.max(m, r.sort), 0)
-  const toInsert: (typeof pointRules.$inferInsert)[] = []
-  for (const r of autoRules) {
-    if (existing.some((e) => e.autoTrigger === r.autoTrigger)) continue
-    const name = existing.some((e) => e.name === r.name) ? `${r.name}（自动）` : r.name
-    toInsert.push({ ...r, name, sort: ++sort })
-  }
-  if (toInsert.length) await db.insert(pointRules).values(toInsert)
+const manualSeedKey = "points.manual_rules_seeded"
+
+export function seedRules(autoRules: AutoRuleSeed[]) {
+  db.transaction(
+    (tx) => {
+      const existing = tx.select().from(pointRules).all()
+      let sort = existing.reduce((m, r) => Math.max(m, r.sort), 0)
+      const names = new Set(existing.map((r) => r.name))
+      const seeded = tx.select().from(settings).where(eq(settings.key, manualSeedKey)).get()
+      if (!seeded) {
+        if (!existing.some((r) => !r.autoTrigger)) {
+          for (const name of ["未交作业", "上课讲话", "迟到"]) {
+            let label = name
+            while (names.has(label)) label += "（常用）"
+            tx.insert(pointRules).values({ name: label, delta: -1, sort: ++sort }).run()
+            names.add(label)
+          }
+        }
+        tx.insert(settings).values({ key: manualSeedKey, value: "true" }).run()
+      }
+      for (const r of autoRules) {
+        if (existing.some((e) => e.autoTrigger === r.autoTrigger)) continue
+        let name = r.name
+        while (names.has(name)) name += "（自动）"
+        tx.insert(pointRules)
+          .values({ ...r, name, sort: ++sort })
+          .run()
+        names.add(name)
+      }
+    },
+    { behavior: "immediate" },
+  )
 }

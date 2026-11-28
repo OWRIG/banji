@@ -36,6 +36,12 @@ async function create(extra: Record<string, unknown> = {}) {
 async function points(check: number) {
   return (await runOp(ops["checks.get"], { check }, as)).data.rows.map((r) => r.missingPoints)
 }
+async function net(studentNo: string) {
+  const board = await runOp(ops["points.leaderboard"], { class: "801" }, as)
+  const student = board.data.rows.find((r) => r.studentNo === studentNo)
+  if (!student) throw new Error("测试学生不在积分榜")
+  return student.net
+}
 const nextDay = () => vi.setSystemTime(new Date("2026-11-04T16:00:00Z"))
 
 describe("当天未登记扣分", () => {
@@ -66,7 +72,8 @@ describe("当天未登记扣分", () => {
     expect(await points(check.id)).toEqual([0, 0, 0, -1])
   })
 
-  it("补填立即退回扣分；撤销补填恢复扣分；再次清空不重复扣", async () => {
+  it("补填立即退回扣分，撤销补填恢复扣分，清空已扣学生的登记立即退回且可以撤销", async () => {
+    const before = await net("01")
     const check = await create()
     nextDay()
     await runOp(ops["checks.settleMissing"], { check: check.id }, as)
@@ -74,11 +81,48 @@ describe("当天未登记扣分", () => {
     expect(await points(check.id)).toEqual([0, -1, -1, -1])
     await runOp(ops.undo, { changesetId: filled.changesetId }, as)
     expect(await points(check.id)).toEqual([-1, -1, -1, -1])
+    expect(await net("01")).toBe(before - 1)
+    const profile = await runOp(ops["students.profile"], { student: "01", class: "801" }, as)
+    expect(profile.data.sections.points?.events[0].source?.href).toBe(`/checks/${check.id}`)
+    const cleared = await runOp(
+      ops["checks.record"],
+      { check: check.id, results: [{ student: "01", value: null }] },
+      as,
+    )
+    expect(await net("01")).toBe(before)
+    await runOp(ops["checks.settleMissing"], { check: check.id }, as)
+    expect(await net("01")).toBe(before)
+    await runOp(ops.undo, { changesetId: cleared.changesetId }, as)
+    expect(await net("01")).toBe(before - 1)
+    expect(await points(check.id)).toEqual([-1, -1, -1, -1])
     await runOp(ops["checks.record"], { check: check.id, results: [{ student: "01", value: "请假" }] }, as)
     expect((await points(check.id))[0]).toBe(0)
     await runOp(ops["checks.record"], { check: check.id, results: [{ student: "01", value: "" }] }, as)
     await runOp(ops["checks.settleMissing"], { check: check.id }, as)
-    expect((await points(check.id))[0]).toBe(-1)
+    expect(await net("01")).toBe(before)
+  })
+
+  it("当天清空后跨日不扣，撤销恢复原成绩，再次登记照常结算", async () => {
+    const before = await net("01")
+    const check = await create()
+    const input = { check: check.id, results: [{ student: "01", value: 100 }] }
+    await runOp(ops["checks.record"], input, as)
+    expect(await net("01")).toBe(before + 1)
+    const clear = { check: check.id, results: [{ student: "01", value: "" }] }
+    const cleared = await runOp(ops["checks.record"], clear, as)
+    expect(await net("01")).toBe(before)
+    await runOp(ops.undo, { changesetId: cleared.changesetId }, as)
+    expect(await net("01")).toBe(before + 1)
+    await runOp(ops["checks.record"], clear, as)
+    nextDay()
+    await runOp(ops["checks.settleMissing"], { check: check.id }, as)
+    expect(await net("01")).toBe(before)
+    await runOp(ops["checks.record"], input, as)
+    expect(await net("01")).toBe(before + 1)
+    await expect(
+      runOp(ops["checks.record"], { ...input, results: [{ student: "01", value: "乱填" }] }, as),
+    ).rejects.toMatchObject({ status: 400 })
+    await expect(runOp(ops["checks.record"], { ...clear, check: 99999 }, as)).rejects.toMatchObject({ status: 404 })
   })
 
   it("背书的过、未过和全背都是已登记", async () => {
@@ -111,16 +155,20 @@ describe("当天未登记扣分", () => {
     expect(off.missingDeadline).toBeNull()
     expect(other.missingDeadline).toBeNull()
     expect(check.missingDeadline).toBe("2026-11-04")
+    const ids = ["01", "02", "03", "04"]
+    await runOp(ops["checks.record"], { check: check.id, results: [{ student: "01", value: 100 }] }, as)
     nextDay()
     await runScheduledOps()
     expect(await points(off.id)).toEqual([0, 0, 0, 0])
     expect(await points(other.id)).toEqual([0, 0, 0, 0])
     const preview = await runOp(ops["checks.delete"], { check: check.id }, as)
-    expect(await points(check.id)).toEqual([-1, -1, -1, -1])
+    expect(await points(check.id)).toEqual([0, -1, -1, -1])
+    const before = await Promise.all(ids.map(net))
     const removed = await runOp(ops["checks.delete"], { check: check.id, confirm: preview.confirm }, as)
     await expect(points(check.id)).rejects.toThrow(/找不到/)
+    expect(await Promise.all(ids.map(net))).toEqual(before.map((n, i) => n + (i === 0 ? -1 : 1)))
     await runOp(ops.undo, { changesetId: removed.changesetId }, as)
-    expect(await points(check.id)).toEqual([-1, -1, -1, -1])
+    expect(await Promise.all(ids.map(net))).toEqual(before)
   })
 
   it("规则停用会退回、启用补回；模块停用时调度不会新增扣分", async () => {

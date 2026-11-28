@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, gte, inArray, isNull } from "drizzle-orm"
 import { z } from "zod"
-import { classRef, defineOp, OpError, studentRef } from "@/server/core/define"
+import { classRef, confirmField, defineOp, OpError, studentRef } from "@/server/core/define"
 import { allTriggers, syncAllAutoPoints } from "@/server/core/points-engine"
 import { resolveOptionalClass, resolveStudents } from "@/server/core/resolve"
 import { db } from "@/server/db"
@@ -8,10 +8,19 @@ import { classes, groups, pointEvents, pointRules, students } from "@/server/db/
 
 // 加分、扣分、规则、排行榜
 
+const pointDelta = z
+  .number()
+  .int()
+  .min(-100)
+  .max(100)
+  .refine((n) => n !== 0, "分值不能为 0")
+// 修改时可保留旧记录的规则名（30 字）、分隔符（3 字）和原备注（200 字）。
+const pointReason = z.string().trim().min(1, "请写原因").max(233)
+
 export const listRules = defineOp({
   name: "rules.list",
   title: "积分规则",
-  description: "列出加分、扣分规则。带 autoTrigger 的是自动规则，由系统自动结算，不能手动按这条规则加分。",
+  description: "列出积分规则。autoTrigger 为空的是可手动使用的常用原因，其余由系统自动结算。",
   kind: "read",
   input: z.object({ includeDisabled: z.boolean().default(true) }),
   run: async (_ctx, input) => {
@@ -25,22 +34,21 @@ export const listRules = defineOp({
 export const saveRule = defineOp({
   name: "rules.save",
   title: "新增或修改积分规则",
-  description: "不传 id 时新增；传 id 时修改名称、分值、启用状态。停用或修改自动规则后，相关自动积分会立即重新结算。",
+  description:
+    "不传 id 时新增常用原因；传 id 时修改名称、分值或启用状态。正数加分，负数扣分。停用或改动自动规则会立即重新结算。",
   kind: "write",
   input: z.object({
     id: z.number().int().positive().optional(),
     name: z.string().trim().min(1).max(30).optional(),
-    delta: z
-      .number()
-      .int()
-      .min(-100)
-      .max(100)
-      .refine((n) => n !== 0, "分值不能为 0")
-      .optional(),
+    delta: pointDelta.optional(),
     enabled: z.boolean().optional(),
   }),
   run: async (ctx, input) => {
     const { id, ...set } = input
+    if (set.name) {
+      const [dup] = await db.select().from(pointRules).where(eq(pointRules.name, set.name))
+      if (dup && dup.id !== id) throw new OpError(409, `已经有一条叫「${set.name}」的规则`)
+    }
     if (id == null) {
       if (!set.name || set.delta == null) throw new OpError(400, "新增规则需要名称和分值")
       const [maxSort] = await db
@@ -48,8 +56,6 @@ export const saveRule = defineOp({
         .from(pointRules)
         .orderBy(desc(pointRules.sort))
         .limit(1)
-      const [dup] = await db.select().from(pointRules).where(eq(pointRules.name, set.name))
-      if (dup) throw new OpError(409, `已经有一条叫「${set.name}」的规则`)
       const rule = await ctx.insert(pointRules, {
         name: set.name,
         delta: set.delta,
@@ -59,6 +65,7 @@ export const saveRule = defineOp({
       ctx.summary = `新增规则「${rule.name}」${rule.delta > 0 ? "+" : ""}${rule.delta}`
       return rule
     }
+    if (Object.values(set).every((value) => value === undefined)) throw new OpError(400, "请填写要修改的内容")
     const rule = await ctx.update(pointRules, id, set)
     if (!rule) throw new OpError(404, "规则不存在")
     if (rule.autoTrigger) await syncAllAutoPoints(ctx)
@@ -67,12 +74,30 @@ export const saveRule = defineOp({
   },
 })
 
+export const deleteRule = defineOp({
+  name: "rules.delete",
+  title: "删除常用原因",
+  description: "删除一个手动加分或扣分的常用原因，已登记的积分保留当时的原因和分值。先预览再确认。",
+  kind: "danger",
+  input: z.object({ id: z.number().int().positive(), confirm: confirmField }),
+  run: async (ctx, { id }) => {
+    const [rule] = await db.select().from(pointRules).where(eq(pointRules.id, id))
+    if (!rule) throw new OpError(404, "规则不存在")
+    if (rule.autoTrigger) throw new OpError(409, "自动规则可以在设置里停用")
+    const events = await db.select({ id: pointEvents.id }).from(pointEvents).where(eq(pointEvents.ruleId, id))
+    for (const event of events) await ctx.update(pointEvents, event.id, { ruleId: null })
+    await ctx.remove(pointRules, id)
+    ctx.summary = `删除常用原因「${rule.name}」`
+    return { name: rule.name }
+  },
+})
+
 export const addPoints = defineOp({
   name: "points.add",
   title: "加分/扣分",
   description:
-    "给一个或多个学生加分或扣分（不常用：加分一般由自动规则结算，扣分用 points.deduct）。" +
-    "rule 填老师自己建的规则名（见 rules.list），或者不填规则、直接给 delta 分值并在 note 写原因。自动规则不能手动使用。",
+    "给一个或多个学生手动加分或扣分。rule 填常用原因的名称或编号（见 rules.list），" +
+    "也可以直接给 delta（正数加分，负数扣分），并在 note 写原因。自动规则由系统结算。",
   kind: "write",
   input: z.object({
     students: z.array(studentRef).min(1),
@@ -81,7 +106,7 @@ export const addPoints = defineOp({
       .union([z.number().int().positive(), z.string().trim().min(1)])
       .optional()
       .describe("规则名或规则编号"),
-    delta: z.number().int().min(-100).max(100).optional().describe("分值；填了规则时可省略，默认用规则的分值"),
+    delta: pointDelta.optional().describe("分值；填了规则时可省略，默认用规则的分值"),
     note: z.string().trim().max(200).default(""),
   }),
   run: async (ctx, input) => {
@@ -123,7 +148,7 @@ export const deductPoints = defineOp({
   name: "points.deduct",
   title: "扣分",
   description:
-    "给一个或多个学生扣分，必须写原因（例如「未交作业」「上课讲话」）。加分由系统按自动规则结算（默写满分、背书一次过、考试进步），一般不需要手动加。",
+    "给一个或多个学生扣分，必须写原因（例如「未交作业」「上课讲话」）。手动加分或按常用原因记分用 points.add。",
   kind: "write",
   input: z.object({
     students: z.array(studentRef).min(1),
@@ -149,6 +174,31 @@ export const deductPoints = defineOp({
     const names = ss.slice(0, 3).map((s) => s.name)
     ctx.summary = `${names.join("、")}${ss.length > 3 ? ` 等 ${ss.length} 人` : ""} -${input.points}（${input.reason}）`
     return { eventIds: ids, delta: -input.points, students: ss.map((s) => s.name) }
+  },
+})
+
+export const updatePoints = defineOp({
+  name: "points.update",
+  title: "修改积分记录",
+  description: "按积分明细中的记录编号修改一条手动积分的分值和原因。正数加分，负数扣分。自动积分请改来源记录。",
+  kind: "write",
+  input: z.object({
+    eventId: z.number().int().positive(),
+    delta: pointDelta,
+    reason: pointReason,
+  }),
+  run: async (ctx, { eventId, delta, reason }) => {
+    const [event] = await db.select().from(pointEvents).where(eq(pointEvents.id, eventId))
+    if (!event || event.revokedAt) throw new OpError(404, "积分记录不存在")
+    if (event.sourceType) throw new OpError(409, "请到来源记录修改登记，系统会重新结算自动积分")
+    const [student] = await db.select({ name: students.name }).from(students).where(eq(students.id, event.studentId))
+    ctx.summary = `修改 ${student.name} 的积分记录（${reason}）`
+    return ctx.update(pointEvents, eventId, {
+      delta,
+      ruleId: null,
+      ruleName: delta > 0 ? "加分" : "扣分",
+      note: reason,
+    })
   },
 })
 
