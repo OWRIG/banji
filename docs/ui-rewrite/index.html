@@ -1,0 +1,762 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>班主任工作台 · 界面重设计三个方向对比</title>
+<style>
+  :root {
+    --background: oklch(0.98 0.004 85);
+    --foreground: oklch(0.26 0.008 65);
+    --card: oklch(1 0 0);
+    --card-foreground: var(--foreground);
+    --popover: oklch(1 0 0);
+    --popover-foreground: var(--foreground);
+    --primary: oklch(0.455 0.074 236);
+    --primary-foreground: oklch(0.988 0.003 85);
+    --primary-hover: color-mix(in oklab, var(--primary) 90%, var(--background));
+    --secondary: oklch(0.952 0.007 82);
+    --secondary-foreground: var(--foreground);
+    --muted: oklch(0.954 0.006 82);
+    --muted-foreground: oklch(0.495 0.01 72);
+    --accent: oklch(0.938 0.01 82);
+    --accent-foreground: var(--foreground);
+    --border: oklch(0.895 0.008 80);
+    --input: oklch(0.862 0.009 80);
+    --ring: var(--primary);
+    --sidebar: oklch(0.96 0.006 82);
+    --sidebar-border: oklch(0.9 0.008 80);
+    --success: oklch(0.495 0.098 155);
+    --warning: oklch(0.52 0.102 76);
+    --destructive: oklch(0.505 0.145 25);
+    --radius: 0.5rem;
+  }
+
+  * {
+    box-sizing: border-box;
+    border-color: var(--border);
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--background);
+    color: var(--foreground);
+    font-family: "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+    font-size: 14px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+
+  .wrap {
+    max-width: 1280px;
+    margin: 0 auto;
+    padding: 36px 24px 64px;
+  }
+
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px;
+    padding-bottom: 24px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .eyebrow {
+    font-size: 12px;
+    color: var(--muted-foreground);
+    letter-spacing: 0.04em;
+    margin-bottom: 6px;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 26px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    line-height: 1.3;
+    text-wrap: balance;
+  }
+
+  .subtitle {
+    margin: 8px 0 0;
+    color: var(--muted-foreground);
+    max-width: 680px;
+  }
+
+  .header-links {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 36px;
+    padding: 0 14px;
+    border-radius: var(--radius);
+    font-size: 13px;
+    font-weight: 500;
+    text-decoration: none;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+    white-space: nowrap;
+  }
+
+  .btn:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  .btn-primary {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+
+  .btn-primary:hover {
+    background: var(--primary-hover);
+  }
+
+  .btn-outline {
+    background: var(--card);
+    color: var(--foreground);
+    border-color: var(--border);
+  }
+
+  .btn-outline:hover {
+    background: var(--accent);
+  }
+
+  .rec-banner {
+    margin-top: 24px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-left: 3px solid var(--primary);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 16px;
+    align-items: center;
+  }
+
+  .rec-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 15px;
+    font-weight: 600;
+    margin: 0 0 6px;
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 500;
+    line-height: 1;
+  }
+
+  .badge-primary {
+    background: color-mix(in oklab, var(--primary) 12%, var(--background));
+    color: var(--primary);
+  }
+
+  .badge-muted {
+    background: var(--secondary);
+    color: var(--muted-foreground);
+  }
+
+  .rec-body {
+    margin: 0;
+    color: var(--foreground);
+  }
+
+  .rec-caveat {
+    margin: 8px 0 0;
+    font-size: 13px;
+    color: var(--muted-foreground);
+  }
+
+  .grid-3 {
+    margin-top: 24px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 20px;
+  }
+
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) + 2px);
+    padding: 20px;
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    box-shadow: 0 1px 2px oklch(0.26 0.008 65 / 0.04);
+  }
+
+  .card-rec {
+    border-color: color-mix(in oklab, var(--primary) 45%, var(--border));
+  }
+
+  .card-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .dir-tag {
+    font-size: 12px;
+    color: var(--muted-foreground);
+    font-weight: 500;
+  }
+
+  .card h2 {
+    margin: 2px 0 0;
+    font-size: 18px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+
+  .wireframe {
+    background: var(--background);
+    border: 1px solid var(--border);
+    border-radius: calc(var(--radius) - 2px);
+    padding: 12px;
+  }
+
+  .wireframe svg {
+    width: 100%;
+    height: auto;
+    display: block;
+  }
+
+  .claim {
+    margin: 0;
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--foreground);
+  }
+
+  .meta-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    font-size: 13px;
+  }
+
+  .meta-list li {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+  }
+
+  .meta-label {
+    font-size: 12px;
+    color: var(--muted-foreground);
+    font-weight: 500;
+  }
+
+  .card-foot {
+    margin-top: auto;
+    padding-top: 12px;
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .card-foot .btn {
+    flex: 1;
+    min-width: 120px;
+  }
+
+  .section-title {
+    margin: 40px 0 12px;
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  .table-wrap {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow-x: auto;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 680px;
+    font-size: 13px;
+  }
+
+  th, td {
+    text-align: left;
+    padding: 11px 14px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+
+  thead th {
+    background: var(--muted);
+    font-weight: 600;
+    color: var(--foreground);
+    font-size: 12px;
+  }
+
+  tbody tr:last-child td {
+    border-bottom: none;
+  }
+
+  .num {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+  }
+
+  .muted {
+    color: var(--muted-foreground);
+  }
+
+  .shots-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .shot-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .shot-card img {
+    width: 100%;
+    aspect-ratio: 16 / 10;
+    object-fit: cover;
+    object-position: top;
+    display: block;
+    background: var(--muted);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .shot-cap {
+    padding: 10px 12px;
+    font-size: 12px;
+    color: var(--muted-foreground);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .shot-cap strong {
+    color: var(--foreground);
+    font-weight: 500;
+  }
+
+  .shot-mobile-row {
+    margin-top: 16px;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .shot-mobile-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .shot-mobile-card img {
+    width: 104px;
+    height: 224px;
+    object-fit: cover;
+    object-position: top;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    flex-shrink: 0;
+    background: var(--muted);
+  }
+
+  footer {
+    margin-top: 40px;
+    padding-top: 16px;
+    border-top: 1px solid var(--border);
+    font-size: 12px;
+    color: var(--muted-foreground);
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  @media (max-width: 960px) {
+    .grid-3, .shots-grid, .shot-mobile-row {
+      grid-template-columns: 1fr;
+    }
+    .rec-banner {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 520px) {
+    .wrap {
+      padding: 20px 14px 48px;
+    }
+    h1 {
+      font-size: 21px;
+    }
+  }
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <div class="eyebrow">班主任工作台 · 第一性原理 UI/UX 重设计原型</div>
+        <h1>三个信息架构方向并排对比</h1>
+        <p class="subtitle">使用同一套虚构班级数据（七5班 45 人、8×6 座位、讲台在下与讲台旁特座、5 科期中考试、默写/待过关与积分流水）与宣纸暖灰 + 黛青配色。三个版本不是换皮，而是核心组织方式与高频操作路径的不同取舍。</p>
+      </div>
+      <div class="header-links">
+        <a class="btn btn-outline" href="./analysis.md">阅读分析文档</a>
+      </div>
+    </header>
+
+    <section class="rec-banner" aria-label="设计推荐">
+      <div>
+        <div class="rec-title">
+          <span>推荐方案：方向 B「今日清账台」</span>
+          <span class="badge badge-primary">首选推荐</span>
+        </div>
+        <p class="rec-body">同时兼任班主任和两班英语老师，最高频的痛点是课间 5 分钟的碎活（追待过关、录默写、课上 3 秒加扣分），且频繁在手机和电脑之间切换。方向 B 把首页做成可直接动手销账的工作台，配随手记分浮层与专注录入台，把高频动作压到 1~2 步，同时保留完整的班级座位看板，手机 390 与电脑 1440 体验最均衡。</p>
+        <p class="rec-caveat">什么时候这个推荐是错的：如果老师 70% 以上时间在教室讲台电脑或 iPad 上对着座位图直接上课点名，应选方向 A；如果老师几乎只在办公室电脑上逐个核对全班 45 人档案、准备约谈和家长会，应选方向 C。</p>
+      </div>
+      <div>
+        <a class="btn btn-primary" href="./b/index.html">打开推荐原型（方向 B）</a>
+      </div>
+    </section>
+
+    <main class="grid-3">
+      <!-- 方向 A -->
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <div class="dir-tag">方向 A · 空间优先</div>
+            <h2>座位即工作台</h2>
+          </div>
+          <span class="badge badge-muted">借鉴 iDoceo</span>
+        </div>
+
+        <div class="wireframe" aria-hidden="true">
+          <svg viewBox="0 0 320 156" fill="none">
+            <rect x="1" y="1" width="318" height="154" rx="6" fill="oklch(1 0 0)" stroke="oklch(0.895 0.008 80)"/>
+            <rect x="1" y="1" width="318" height="24" rx="6" fill="oklch(0.96 0.006 82)"/>
+            <rect x="10" y="8" width="44" height="10" rx="3" fill="oklch(0.455 0.074 236)"/>
+            <rect x="64" y="9" width="28" height="8" rx="2" fill="oklch(0.82 0.008 80)"/>
+            <rect x="98" y="9" width="28" height="8" rx="2" fill="oklch(0.82 0.008 80)"/>
+            <rect x="132" y="9" width="28" height="8" rx="2" fill="oklch(0.82 0.008 80)"/>
+            <rect x="262" y="7" width="46" height="12" rx="3" fill="oklch(0.455 0.074 236)"/>
+            <!-- 6x4 mini seats -->
+            <g fill="oklch(0.954 0.006 82)" stroke="oklch(0.895 0.008 80)">
+              <rect x="12" y="34" width="31" height="18" rx="3"/>
+              <rect x="48" y="34" width="31" height="18" rx="3"/>
+              <rect x="84" y="34" width="31" height="18" rx="3"/>
+              <rect x="120" y="34" width="31" height="18" rx="3"/>
+              <rect x="156" y="34" width="31" height="18" rx="3"/>
+              <rect x="192" y="34" width="31" height="18" rx="3"/>
+
+              <rect x="12" y="57" width="31" height="18" rx="3"/>
+              <rect x="48" y="57" width="31" height="18" rx="3" fill="oklch(0.93 0.025 236)" stroke="oklch(0.455 0.074 236)"/>
+              <rect x="84" y="57" width="31" height="18" rx="3"/>
+              <rect x="120" y="57" width="31" height="18" rx="3"/>
+              <rect x="156" y="57" width="31" height="18" rx="3"/>
+              <rect x="192" y="57" width="31" height="18" rx="3"/>
+
+              <rect x="12" y="80" width="31" height="18" rx="3"/>
+              <rect x="48" y="80" width="31" height="18" rx="3"/>
+              <rect x="84" y="80" width="31" height="18" rx="3"/>
+              <rect x="120" y="80" width="31" height="18" rx="3"/>
+              <rect x="156" y="80" width="31" height="18" rx="3"/>
+              <rect x="192" y="80" width="31" height="18" rx="3"/>
+            </g>
+            <!-- Podium + extra seat -->
+            <rect x="52" y="112" width="110" height="22" rx="4" fill="oklch(0.952 0.007 82)" stroke="oklch(0.862 0.009 80)"/>
+            <rect x="172" y="112" width="42" height="22" rx="4" fill="oklch(1 0 0)" stroke="oklch(0.455 0.074 236)" stroke-dasharray="3 2"/>
+            <!-- Slide-over drawer -->
+            <rect x="234" y="25" width="85" height="130" fill="oklch(0.98 0.004 85)" stroke="oklch(0.895 0.008 80)"/>
+            <rect x="242" y="36" width="44" height="9" rx="2" fill="oklch(0.26 0.008 65)"/>
+            <rect x="242" y="52" width="68" height="20" rx="3" fill="oklch(1 0 0)" stroke="oklch(0.895 0.008 80)"/>
+            <rect x="242" y="78" width="68" height="32" rx="3" fill="oklch(1 0 0)" stroke="oklch(0.895 0.008 80)"/>
+            <rect x="242" y="116" width="68" height="28" rx="3" fill="oklch(1 0 0)" stroke="oklch(0.895 0.008 80)"/>
+          </svg>
+        </div>
+
+        <p class="claim">去掉左侧栏，把 8×6 真实教室座位图做成常驻主画布；点座位即可查档案、多选记分、甚至按座位直接登默写。</p>
+
+        <ul class="meta-list">
+          <li>
+            <span class="meta-label">适合什么样的老师</span>
+            <span>习惯按教室位置认人、常在讲台电脑或 iPad 开着全屏点名与调座的班主任。</span>
+          </li>
+          <li>
+            <span class="meta-label">主要亮点</span>
+            <span>画布内一键切换「日常状态 / 快速记分 / 排座编辑」，点多个座位 2 秒批量加扣分；默写支持列表流与座位点录双形态。</span>
+          </li>
+          <li>
+            <span class="meta-label">代价是什么</span>
+            <span>8×6 网格在 390px 手机竖屏上天然受限（需切回按排列表或横滑）；跨班同时追账不如任务流直接。</span>
+          </li>
+        </ul>
+
+        <div class="card-foot">
+          <a class="btn btn-outline" href="./a/index.html">进入方向 A 原型</a>
+        </div>
+      </article>
+
+      <!-- 方向 B -->
+      <article class="card card-rec">
+        <div class="card-head">
+          <div>
+            <div class="dir-tag">方向 B · 任务流优先</div>
+            <h2>今日清账台</h2>
+          </div>
+          <span class="badge badge-primary">推荐</span>
+        </div>
+
+        <div class="wireframe" aria-hidden="true">
+          <svg viewBox="0 0 320 156" fill="none">
+            <rect x="1" y="1" width="318" height="154" rx="6" fill="oklch(1 0 0)" stroke="oklch(0.895 0.008 80)"/>
+            <!-- Narrow sidebar -->
+            <rect x="1" y="1" width="60" height="154" rx="6" fill="oklch(0.96 0.006 82)"/>
+            <line x1="61" y1="1" x2="61" y2="155" stroke="oklch(0.9 0.008 80)"/>
+            <rect x="9" y="16" width="42" height="14" rx="3" fill="oklch(0.455 0.074 236)"/>
+            <rect x="9" y="38" width="38" height="10" rx="2" fill="oklch(0.86 0.008 80)"/>
+            <rect x="9" y="54" width="38" height="10" rx="2" fill="oklch(0.86 0.008 80)"/>
+            <rect x="9" y="132" width="38" height="10" rx="2" fill="oklch(0.895 0.008 80)"/>
+            <!-- Top quick action bar -->
+            <rect x="74" y="12" width="120" height="14" rx="3" fill="oklch(0.26 0.008 65)"/>
+            <rect x="206" y="10" width="48" height="18" rx="4" fill="oklch(0.455 0.074 236)"/>
+            <rect x="260" y="10" width="48" height="18" rx="4" fill="oklch(0.952 0.007 82)" stroke="oklch(0.895 0.008 80)"/>
+            <!-- Actionable stream cards -->
+            <rect x="74" y="38" width="234" height="32" rx="4" fill="oklch(0.98 0.004 85)" stroke="oklch(0.895 0.008 80)"/>
+            <rect x="84" y="48" width="90" height="10" rx="2" fill="oklch(0.495 0.01 72)"/>
+            <rect x="252" y="46" width="46" height="16" rx="3" fill="oklch(0.455 0.074 236)"/>
+            <!-- Pending clear rows -->
+            <rect x="74" y="78" width="234" height="66" rx="4" fill="oklch(1 0 0)" stroke="oklch(0.895 0.008 80)"/>
+            <line x1="84" y1="100" x2="298" y2="100" stroke="oklch(0.93 0.006 82)"/>
+            <line x1="84" y1="122" x2="298" y2="122" stroke="oklch(0.93 0.006 82)"/>
+            <rect x="84" y="86" width="76" height="8" rx="2" fill="oklch(0.495 0.01 72)"/>
+            <rect x="260" y="84" width="38" height="12" rx="3" fill="oklch(0.93 0.025 236)"/>
+            <rect x="84" y="108" width="92" height="8" rx="2" fill="oklch(0.495 0.01 72)"/>
+            <rect x="260" y="106" width="38" height="12" rx="3" fill="oklch(0.93 0.025 236)"/>
+            <rect x="84" y="129" width="68" height="8" rx="2" fill="oklch(0.495 0.01 72)"/>
+            <rect x="260" y="127" width="38" height="12" rx="3" fill="oklch(0.93 0.025 236)"/>
+          </svg>
+        </div>
+
+        <p class="claim">把「今天」做成直接能动手销账的控制台，随时呼出极速记分浮层；默写录入切入无干扰专注台，录完即回今天。</p>
+
+        <ul class="meta-list">
+          <li>
+            <span class="meta-label">适合什么样的老师</span>
+            <span>多班兼课、课间常用手机碎片化追账与记分、希望打开网页立刻干完手头事的老师。</span>
+          </li>
+          <li>
+            <span class="meta-label">主要亮点</span>
+            <span>首页 1 下销账 + Undo；极速记分浮层支持按组多选 2 步完成；无干扰专注录入台收起导航；桌面与手机 390 同样顺手。</span>
+          </li>
+          <li>
+            <span class="meta-label">代价是什么</span>
+            <span>教室座位图在班级主页里（需点一次进七5班），不如方向 A 一打开就是全屏座位画布。</span>
+          </li>
+        </ul>
+
+        <div class="card-foot">
+          <a class="btn btn-primary" href="./b/index.html">进入方向 B 原型</a>
+        </div>
+      </article>
+
+      <!-- 方向 C -->
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <div class="dir-tag">方向 C · 学生档案优先</div>
+            <h2>名册双栏台账</h2>
+          </div>
+          <span class="badge badge-muted">借鉴 Linear</span>
+        </div>
+
+        <div class="wireframe" aria-hidden="true">
+          <svg viewBox="0 0 320 156" fill="none">
+            <rect x="1" y="1" width="318" height="154" rx="6" fill="oklch(1 0 0)" stroke="oklch(0.895 0.008 80)"/>
+            <!-- Slim icon rail -->
+            <rect x="1" y="1" width="28" height="154" rx="6" fill="oklch(0.96 0.006 82)"/>
+            <line x1="29" y1="1" x2="29" y2="155" stroke="oklch(0.9 0.008 80)"/>
+            <rect x="8" y="16" width="14" height="14" rx="3" fill="oklch(0.455 0.074 236)"/>
+            <rect x="8" y="38" width="14" height="14" rx="3" fill="oklch(0.86 0.008 80)"/>
+            <rect x="8" y="60" width="14" height="14" rx="3" fill="oklch(0.86 0.008 80)"/>
+            <!-- Master student list -->
+            <line x1="126" y1="1" x2="126" y2="155" stroke="oklch(0.895 0.008 80)"/>
+            <rect x="37" y="12" width="80" height="14" rx="3" fill="oklch(0.954 0.006 82)" stroke="oklch(0.895 0.008 80)"/>
+            <rect x="37" y="34" width="80" height="20" rx="3" fill="oklch(0.93 0.025 236)"/>
+            <rect x="37" y="59" width="80" height="18" rx="3" fill="oklch(0.98 0.004 85)"/>
+            <rect x="37" y="82" width="80" height="18" rx="3" fill="oklch(0.98 0.004 85)"/>
+            <rect x="37" y="105" width="80" height="18" rx="3" fill="oklch(0.98 0.004 85)"/>
+            <rect x="37" y="132" width="80" height="14" rx="3" fill="oklch(0.455 0.074 236)"/>
+            <!-- Persistent right student detail -->
+            <rect x="138" y="14" width="76" height="12" rx="2" fill="oklch(0.26 0.008 65)"/>
+            <rect x="242" y="12" width="30" height="16" rx="3" fill="oklch(0.952 0.007 82)" stroke="oklch(0.895 0.008 80)"/>
+            <rect x="276" y="12" width="30" height="16" rx="3" fill="oklch(0.952 0.007 82)" stroke="oklch(0.895 0.008 80)"/>
+            <rect x="138" y="34" width="168" height="22" rx="4" fill="oklch(0.98 0.004 85)" stroke="oklch(0.895 0.008 80)"/>
+            <rect x="138" y="64" width="80" height="36" rx="4" fill="oklch(1 0 0)" stroke="oklch(0.895 0.008 80)"/>
+            <rect x="226" y="64" width="80" height="36" rx="4" fill="oklch(1 0 0)" stroke="oklch(0.895 0.008 80)"/>
+            <rect x="138" y="108" width="168" height="36" rx="4" fill="oklch(1 0 0)" stroke="oklch(0.895 0.008 80)"/>
+          </svg>
+        </div>
+
+        <p class="claim">经典 Master-Detail 左右常驻双栏：中栏筛人与多选批处理，右栏常驻完整档案，键盘上下键连续翻阅全班 45 人。</p>
+
+        <ul class="meta-list">
+          <li>
+            <span class="meta-label">适合什么样的老师</span>
+            <span>以班主任育人复盘为主、家长会前和每周例行逐个查看学生综合表现的电脑重度用户。</span>
+          </li>
+          <li>
+            <span class="meta-label">主要亮点</span>
+            <span>零弹窗、零跳转看档案；支持键盘 ↑ / ↓ 连续切人、座位与档案并排对照、多选学生批量记分。</span>
+          </li>
+          <li>
+            <span class="meta-label">代价是什么</span>
+            <span>双栏优势主要在 1440px 电脑端，390px 手机上会退化为列表推入详情；课上 3 秒抓人记分比方向 B 多一步。</span>
+          </li>
+        </ul>
+
+        <div class="card-foot">
+          <a class="btn btn-outline" href="./c/index.html">进入方向 C 原型</a>
+        </div>
+      </article>
+    </main>
+
+    <h3 class="section-title">高频任务最短路径对比</h3>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>高频任务</th>
+            <th>方向 A（座位画布）</th>
+            <th>方向 B（今日清账台 · 推荐）</th>
+            <th>方向 C（名册双栏）</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>早读前给已补背学生销账</strong></td>
+            <td>进「今日晨报」→ 点已过关 <span class="num">2 步</span></td>
+            <td>默认就在「今天」→ 点已过关 <span class="num">1 步</span></td>
+            <td>在「今天」左侧直接点已过关 <span class="num">1 步</span></td>
+          </tr>
+          <tr>
+            <td><strong>课上给 2 名学生加 1 分</strong></td>
+            <td>切快速记分 → 点 2 个座位 → 点原因 <span class="num">3 步</span></td>
+            <td>点常驻「记分」→ 选人 → 点原因 <span class="num">3 步</span>（手机单手极快）</td>
+            <td>勾选 2 人 → 批量加分 → 点原因 <span class="num">3 步</span></td>
+          </tr>
+          <tr>
+            <td><strong>课间继续登记今天默写</strong></td>
+            <td>切「默写检查」（支持列表或座位点录）<span class="num">1 步</span></td>
+            <td>首页待办点「继续登记」进专注台 <span class="num">1 步</span></td>
+            <td>进班级切「默写检查」<span class="num">2 步</span></td>
+          </tr>
+          <tr>
+            <td><strong>家长会前连续看 10 个学生</strong></td>
+            <td>点座位开抽屉，依次点下一个座位 <span class="num">点按切换</span></td>
+            <td>搜姓名或点名单开右侧抽屉 <span class="num">点按切换</span></td>
+            <td>常驻右栏 + 键盘 ↑ / ↓ 零跳动连看 <span class="num">1 键切换</span></td>
+          </tr>
+          <tr>
+            <td><strong>录 5 科考试 + 发进步奖</strong></td>
+            <td>切「考试分析」→ 粘贴/分析 → 一键发奖</td>
+            <td>进班级「考试」→ 专注表/分析 → 一键发奖</td>
+            <td>进班级「考试分析」→ 粘贴/分析 → 一键发奖</td>
+          </tr>
+          <tr>
+            <td><strong>手机 390px 顺手程度</strong></td>
+            <td>中（8×6 座位需切按排列表）</td>
+            <td><strong>高（首页直办 + 底部操作坞）</strong></td>
+            <td>中（退化为普通列表推入详情）</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3 class="section-title">实测界面截图（桌面 1440 与手机 390）</h3>
+    <div class="shots-grid">
+      <div class="shot-card">
+        <a href="./a/index.html"><img src="./shots/a-desktop-seats.png" alt="方向 A 桌面座位画布截图"></a>
+        <div class="shot-cap"><strong>方向 A · 桌面 1440</strong><span>8×6 座位画布 + 讲台旁特座</span></div>
+      </div>
+      <div class="shot-card">
+        <a href="./b/index.html"><img src="./shots/b-desktop-today.png" alt="方向 B 桌面今日清账台截图"></a>
+        <div class="shot-cap"><strong>方向 B · 桌面 1440（推荐）</strong><span>今日清账台与一键销账</span></div>
+      </div>
+      <div class="shot-card">
+        <a href="./c/index.html"><img src="./shots/c-desktop-roster.png" alt="方向 C 桌面名册双栏台账截图"></a>
+        <div class="shot-cap"><strong>方向 C · 桌面 1440</strong><span>45 人台账 + 常驻右侧档案</span></div>
+      </div>
+    </div>
+
+    <div class="shot-mobile-row">
+      <div class="shot-mobile-card">
+        <img src="./shots/a-mobile.png" alt="方向 A 手机 390 截图">
+        <div>
+          <strong>方向 A · 手机 390</strong>
+          <p class="muted" style="margin:6px 0 0;font-size:12px;">座位自动切按排列表 / 微缩图，底部 4 项导航无横向溢出。</p>
+        </div>
+      </div>
+      <div class="shot-mobile-card">
+        <img src="./shots/b-mobile.png" alt="方向 B 手机 390 截图">
+        <div>
+          <strong>方向 B · 手机 390（推荐）</strong>
+          <p class="muted" style="margin:6px 0 0;font-size:12px;">打开即见今日待录与待过关一键销账，底部固定极速记分入口。</p>
+        </div>
+      </div>
+      <div class="shot-mobile-card">
+        <img src="./shots/c-mobile.png" alt="方向 C 手机 390 截图">
+        <div>
+          <strong>方向 C · 手机 390</strong>
+          <p class="muted" style="margin:6px 0 0;font-size:12px;">双栏退化为名册列表推入档案，底部 5 项切换清晰。</p>
+        </div>
+      </div>
+    </div>
+
+    <footer>
+      <span>全部原型均为单文件离线 HTML，可直接本地双击打开体验完整交互。</span>
+      <span>配色沿用宣纸暖灰 + 黛青 oklch Token，不含任何真实学生数据。</span>
+    </footer>
+  </div>
+</body>
+</html>

@@ -2,7 +2,7 @@ import { and, asc, desc, eq, gte, inArray, isNull } from "drizzle-orm"
 import { z } from "zod"
 import { classRef, confirmField, defineOp, OpError, studentRef } from "@/server/core/define"
 import { allTriggers, syncAllAutoPoints } from "@/server/core/points-engine"
-import { resolveOptionalClass, resolveStudents } from "@/server/core/resolve"
+import { resolveOptionalClass, resolveStudentRefs, resolveStudents } from "@/server/core/resolve"
 import { db } from "@/server/db"
 import { classes, groups, pointEvents, pointRules, students } from "@/server/db/schema"
 
@@ -96,21 +96,60 @@ export const addPoints = defineOp({
   name: "points.add",
   title: "加分/扣分",
   description:
-    "给一个或多个学生手动加分或扣分。rule 填常用原因的名称或编号（见 rules.list），" +
-    "也可以直接给 delta（正数加分，负数扣分），并在 note 写原因。自动规则由系统结算。",
+    "给本班或全校的学生手动加减分，可用姓名或学号，对不上的一次报齐。相同分值及原因用 students；不同分值或原因用 entries，每项填 student、delta、reason。可一次撤销全部。",
   kind: "write",
   input: z.object({
-    students: z.array(studentRef).min(1),
+    students: z.array(studentRef).min(1).optional().describe("同一分值、原因的学生（姓名、学号或内部编号）"),
     class: classRef.optional(),
+    entries: z
+      .array(
+        z.object({
+          student: studentRef,
+          delta: pointDelta.describe("正数加分，负数扣分"),
+          reason: z.string().trim().min(1, "请写原因").max(200).describe("这名学生加减分的原因"),
+        }),
+      )
+      .min(1)
+      .optional()
+      .describe("按人给不同分值或原因；不要与 students、rule、delta 或 note 一起传"),
     rule: z
       .union([z.number().int().positive(), z.string().trim().min(1)])
       .optional()
       .describe("规则名或规则编号"),
     delta: pointDelta.optional().describe("分值；填了规则时可省略，默认用规则的分值"),
-    note: z.string().trim().max(200).default(""),
+    note: z.string().trim().max(200).default("").describe("手动加减分原因；使用规则时可附加说明"),
   }),
   run: async (ctx, input) => {
     const cls = await resolveOptionalClass(input.class)
+    if (input.entries) {
+      if (input.students || input.rule !== undefined || input.delta !== undefined || input.note) {
+        throw new OpError(400, "按人加扣分时只填写 entries 和可选的班级")
+      }
+      const entries = input.entries
+      const ss = await resolveStudentRefs(
+        entries.map((entry) => entry.student),
+        cls?.id,
+      )
+      const eventIds: number[] = []
+      for (const [i, { delta, reason }] of entries.entries()) {
+        const event = await ctx.insert(pointEvents, {
+          studentId: ss[i].id,
+          delta,
+          ruleId: null,
+          ruleName: delta > 0 ? "加分" : "扣分",
+          note: reason,
+          actor: ctx.actor,
+        })
+        eventIds.push(event.id)
+      }
+      const names = [...new Set(ss.map((s) => s.name))]
+      const studentCount = new Set(ss.map((s) => s.id)).size
+      const bonus = entries.reduce((sum, entry) => sum + Math.max(entry.delta, 0), 0)
+      const deducted = entries.reduce((sum, entry) => sum + Math.max(-entry.delta, 0), 0)
+      ctx.summary = `给 ${studentCount} 位学生记积分（加 ${bonus} 分，扣 ${deducted} 分）`
+      return { eventIds, students: names, studentCount, bonus, deducted, net: bonus - deducted }
+    }
+    if (!input.students) throw new OpError(400, "请填写 students 或逐人的 entries")
     const ss = await resolveStudents(input.students, cls?.id)
     let rule: typeof pointRules.$inferSelect | undefined
     if (input.rule != null) {

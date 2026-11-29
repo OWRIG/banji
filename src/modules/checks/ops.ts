@@ -1,9 +1,9 @@
 import { and, asc, desc, eq, inArray, isNull, lt, or } from "drizzle-orm"
 import { z } from "zod"
-import { activeStudents } from "@/modules/roster/ops"
+import { activeStudents, withHistoricalStudents } from "@/modules/roster/ops"
 import { type Ctx, classRef, confirmField, defineOp, OpError, studentRef } from "@/server/core/define"
 import { syncAutoPoints } from "@/server/core/points-engine"
-import { resolveClass, resolveOptionalClass, resolveStudents } from "@/server/core/resolve"
+import { resolveClass, resolveOptionalClass, resolveStudentRefs, resolveStudents } from "@/server/core/resolve"
 import { DEFAULT_SUBJECT, normalizeSubject, subjectRef } from "@/server/core/subjects"
 import { db } from "@/server/db"
 import { classes, pointEvents, pointRules, students } from "@/server/db/schema"
@@ -50,11 +50,18 @@ export async function resolveCheck(ref: string | number, classId?: number) {
     )
   if (rows.length === 0) throw new OpError(404, `找不到检查「${ref}」，可以先用 checks.list 查看`)
   if (rows.length > 1) throw new OpError(409, `有多场名为「${ref}」的检查，请指定班级或改用编号`)
-  return rows[0]
+  const row = rows[0]
+  if (classId !== undefined && row.classId !== classId) {
+    const actual = await resolveClass(row.classId)
+    throw new OpError(409, `检查「${row.title}」实际属于「${actual.name}」（${actual.code}），与指定班级不一致`)
+  }
+  return row
 }
 
 const kindEnum = z.enum(Object.keys(checkKinds) as [CheckKind, ...CheckKind[]])
-const checkRef = z.union([z.number().int().positive(), z.string().trim().min(1)]).describe("检查：编号或标题")
+const checkRef = z
+  .union([z.number().int().positive(), z.string().trim().min(1)])
+  .describe("检查：编号或标题。同名请指定班级或编号；若同时给编号和班级，必须与实际班级一致。")
 const dateField = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "日期格式是 YYYY-MM-DD")
@@ -118,6 +125,22 @@ async function insertCheckForClass(
   return check
 }
 
+const checkEntries = z
+  .array(
+    z.object({
+      student: studentRef,
+      value: z
+        .union([z.number(), z.string(), z.null()])
+        .describe("分数、过/二次过/未过/抄书/读书/背部分/全背/请假/免；null 清空并免除本场未登记扣分"),
+    }),
+  )
+  .min(1)
+  .describe("本班学生的登记结果，student 可填姓名或学号；对不上或有歧义会一次报齐")
+const restField = z
+  .literal("full")
+  .optional()
+  .describe("分数式默写中，把 results 未列出且尚无成绩的本班在册学生登记为满分。只有老师明确说其余都满分时才传。")
+
 export const createCheck = defineOp({
   name: "checks.create",
   title: "新建检查",
@@ -125,17 +148,21 @@ export const createCheck = defineOp({
     `按班级、学科新建一场检查（${Object.values(checkKinds).join("/")}）。登记方式 mode：score 登记分数；mark 快速标记（过/二次过/未过/请假/免，背书默认用这个）；` +
     "level 分等级（抄书/读书/背部分/全背）。" +
     "requirePass 是否判定过关：默认不判定，只记录；判定时分数低于过关线、标记为未过、等级不到全背的学生进入待过关名单。" +
-    "默写/背书默认开启当天未登记扣分（北京时间，次日结算；补填退回），deductIfMissing=false 可关闭。",
+    "默写/背书默认开启当天未登记扣分（北京时间，次日结算；补填退回），deductIfMissing=false 可关闭。" +
+    "可同时传 results 登记本班学生（姓名或学号），分数式默写可传 rest=full 把其余同学记满分。对不上的名字会一次报齐，整场不保存。",
   kind: "write",
   input: z.object({
     class: classRef,
     ...checkParams,
+    results: checkEntries.optional(),
+    rest: restField,
   }),
   run: async (ctx, input) => {
     const cls = await resolveClass(input.class)
     const check = await insertCheckForClass(ctx, cls.id, input)
-    ctx.summary = `新建${checkKinds[input.kind]}「${check.title}」（${cls.name}）`
-    return check
+    const recorded = input.results || input.rest ? await recordCheckEntries(ctx, check, input) : undefined
+    ctx.summary = `新建${checkKinds[input.kind]}「${check.title}」（${cls.name}）${recorded ? `，登记 ${recorded.written} 人` : ""}`
+    return { ...check, ...(recorded ?? {}) }
   },
 })
 
@@ -238,6 +265,7 @@ export const settleMissingResults = defineOp({
   description:
     "结算已过建表当天（北京时间）仍未登记的扣分；每人每表只扣一次，补填或标记请假/免测会退回。默认结算全部，也可指定一场。服务每分钟自动执行，重启会补结算。",
   kind: "write",
+  hideFromMcp: true,
   input: z.object({ check: checkRef.optional(), class: classRef.optional() }),
   run: async (ctx, input) => {
     const cls = await resolveOptionalClass(input.class)
@@ -311,7 +339,6 @@ export const checkSheet = defineOp({
         ),
       )
       .orderBy(asc(checks.date), asc(checks.id))
-    const roster = await activeStudents(cls.id)
     const results = list.length
       ? await db
           .select()
@@ -323,6 +350,10 @@ export const checkSheet = defineOp({
             ),
           )
       : []
+    const roster = await withHistoricalStudents(
+      await activeStudents(cls.id),
+      results.map((r) => r.studentId),
+    )
     const byKey = new Map(results.map((r) => [`${r.checkId}:${r.studentId}`, r]))
     return {
       className: cls.name,
@@ -350,7 +381,7 @@ export const getCheck = defineOp({
     const cls = await resolveOptionalClass(input.class)
     const check = await resolveCheck(input.check, cls?.id)
     const [klass] = await db.select().from(classes).where(eq(classes.id, check.classId))
-    const roster = await activeStudents(check.classId)
+    const current = await activeStudents(check.classId)
     const results = await db.select().from(checkResults).where(eq(checkResults.checkId, check.id))
 
     const expectations = await db
@@ -358,6 +389,11 @@ export const getCheck = defineOp({
       .from(checkExpectations)
       .where(eq(checkExpectations.checkId, check.id))
     const expectedStudents = new Set(expectations.map((r) => r.studentId))
+    const roster = await withHistoricalStudents(
+      current,
+      results.map((r) => r.studentId),
+    )
+    const currentIds = new Set(current.map((student) => student.id))
     const missingEvents = await db
       .select({ studentId: checkExpectations.studentId, delta: pointEvents.delta })
       .from(checkExpectations)
@@ -393,9 +429,11 @@ export const getCheck = defineOp({
     const rows = roster.map((s) => {
       const r = results.find((x) => x.studentId === s.id) ?? null
       const p = prevResults.find((x) => x.studentId === s.id)
+      const current = currentIds.has(s.id)
       return {
-        student: { id: s.id, name: s.name, studentNo: s.studentNo, groupId: s.groupId },
+        student: { id: s.id, name: s.name, studentNo: s.studentNo, groupId: current ? s.groupId : null },
         result: r,
+        current,
         expected: expectedStudents.has(s.id),
         missingPoints: missingEvents.filter((e) => e.studentId === s.id).reduce((sum, e) => sum + e.delta, 0),
         status: resultStatus(check, r),
@@ -416,78 +454,88 @@ export const recordResults = defineOp({
   name: "checks.record",
   title: "登记检查结果",
   description:
-    "给一场检查批量登记结果。value 按登记方式填：分数登记填数字（也可以填 请假/免）；快速标记填 过/二次过/未过/请假/免；" +
+    "给一场检查批量登记结果。student 可填本班姓名或学号，对不上或有歧义会一次报齐。分数式默写 rest=full 可把其余尚未登记的本班学生填满分。value 按登记方式填：分数登记填数字（也可以填 请假/免）；快速标记填 过/二次过/未过/请假/免；" +
     "分等级填 抄书/读书/背部分/全背/请假/免。传 null 或空字符串会清空该生的登记，退回该次检查的未登记扣分，以后本场也不会因未登记扣分。" +
     "默写满分、背书全背（或一次过）会自动加分（只加一次）。判定过关的检查里，未达标的学生会自动进入待过关名单。",
   kind: "write",
   input: z.object({
     check: checkRef,
     class: classRef.optional(),
-    results: z
-      .array(
-        z.object({
-          student: studentRef,
-          value: z
-            .union([z.number(), z.string(), z.null()])
-            .describe("分数，或 过/二次过/未过/抄书/读书/背部分/全背/请假/免，null 表示清空并免除本场的未登记扣分"),
-        }),
-      )
-      .min(1),
+    results: checkEntries.optional(),
+    rest: restField,
   }),
   run: async (ctx, input) => {
     const cls = await resolveOptionalClass(input.class)
     const check = await resolveCheck(input.check, cls?.id)
-    const ss = await resolveStudents(
-      input.results.map((r) => r.student),
-      check.classId,
-    )
-
-    const bad = input.results.filter((r) => parseResultValue(r.value) === null).map((r) => `${r.student}=${r.value}`)
-    const allowed = modeMarks[check.mode as CheckMode] ?? modeMarks.score
-    const hint = `${check.mode === "score" ? "分数，或 " : ""}${allowed.map((m) => marks[m]).join("/")}`
-    if (bad.length) throw new OpError(400, `看不懂这些结果：${bad.join("、")}。「${check.title}」可以填${hint}`)
-
-    const existing = await db.select().from(checkResults).where(eq(checkResults.checkId, check.id))
-    const expected = await db.select().from(checkExpectations).where(eq(checkExpectations.checkId, check.id))
-    const now = new Date().toISOString()
-    const removed: number[] = []
-    const removedExpectations: number[] = []
-    let written = 0
-    for (const item of input.results) {
-      const [student] = await resolveStudents([item.student], check.classId)
-      const parsed = parseResultValue(item.value)
-      const old = existing.find((r) => r.studentId === student.id)
-      if (parsed === "clear" || parsed === null) {
-        if (old) removed.push(old.id)
-        const expectation = expected.find((r) => r.studentId === student.id)
-        if (expectation) removedExpectations.push(expectation.id)
-        continue
-      }
-      if ((check.mode !== "score" && parsed.score != null) || (parsed.mark && !allowed.includes(parsed.mark))) {
-        throw new OpError(
-          400,
-          `「${check.title}」是${checkModes[check.mode as CheckMode] ?? check.mode}，${student.name} 请填${hint}`,
-        )
-      }
-      written++
-      if (old) {
-        if (old.score === parsed.score && old.mark === parsed.mark) continue
-        // 结果改了，之前的销账就不再适用：达标了不需要销账，仍未达标则重新追踪
-        await ctx.update(checkResults, old.id, { ...parsed, clearedAt: null, clearedNote: "", updatedAt: now })
-      } else {
-        await ctx.insert(checkResults, { checkId: check.id, studentId: student.id, ...parsed, updatedAt: now })
-      }
-    }
-    for (const id of removed) await ctx.remove(checkResults, id)
-    for (const id of removedExpectations) await ctx.remove(checkExpectations, id)
-    await syncCheckPoints(ctx, check.id, removed, removedExpectations)
-
-    const after = await db.select().from(checkResults).where(eq(checkResults.checkId, check.id))
-    const names = ss.slice(0, 3).map((s) => s.name)
-    ctx.summary = `登记「${check.title}」：${names.join("、")}${ss.length > 3 ? ` 等 ${ss.length} 人` : ""}`
-    return { written, cleared: removed.length, stats: checkStats(check, after) }
+    return recordCheckEntries(ctx, check, input)
   },
 })
+
+async function recordCheckEntries(
+  ctx: Ctx,
+  check: typeof checks.$inferSelect,
+  input: { results?: z.output<typeof checkEntries>; rest?: "full" },
+) {
+  if (!input.results && !input.rest) throw new OpError(400, "请填写登记结果或指定其余满分")
+  if (input.rest && (check.mode !== "score" || check.kind !== "dictation")) {
+    throw new OpError(400, "其余满分只适用于按分数登记的默写")
+  }
+  const entries = input.results ?? []
+  const ss = await resolveStudentRefs(
+    entries.map((r) => r.student),
+    check.classId,
+  )
+  if (new Set(ss.map((s) => s.id)).size !== ss.length) throw new OpError(400, "每位学生只能登记一条检查结果")
+  const bad = entries.filter((r) => parseResultValue(r.value) === null).map((r) => `${r.student}=${r.value}`)
+  const allowed = modeMarks[check.mode as CheckMode] ?? modeMarks.score
+  const hint = `${check.mode === "score" ? "分数，或 " : ""}${allowed.map((m) => marks[m]).join("/")}`
+  if (bad.length) throw new OpError(400, `看不懂这些结果：${bad.join("、")}。「${check.title}」可以填${hint}`)
+
+  const existing = await db.select().from(checkResults).where(eq(checkResults.checkId, check.id))
+  const expected = await db.select().from(checkExpectations).where(eq(checkExpectations.checkId, check.id))
+  const records = entries.map((item, i) => ({ student: ss[i], value: item.value }))
+  if (input.rest) {
+    const excluded = new Set([...ss.map((s) => s.id), ...existing.map((r) => r.studentId)])
+    for (const student of await activeStudents(check.classId)) {
+      if (!excluded.has(student.id)) records.push({ student, value: check.fullScore })
+    }
+  }
+  const now = new Date().toISOString()
+  const removed: number[] = []
+  const removedExpectations: number[] = []
+  let written = 0
+  for (const { student, value } of records) {
+    const parsed = parseResultValue(value)
+    const old = existing.find((r) => r.studentId === student.id)
+    if (parsed === "clear" || parsed === null) {
+      if (old) removed.push(old.id)
+      const expectation = expected.find((r) => r.studentId === student.id)
+      if (expectation) removedExpectations.push(expectation.id)
+      continue
+    }
+    if ((check.mode !== "score" && parsed.score != null) || (parsed.mark && !allowed.includes(parsed.mark))) {
+      throw new OpError(
+        400,
+        `「${check.title}」是${checkModes[check.mode as CheckMode] ?? check.mode}，${student.name} 请填${hint}`,
+      )
+    }
+    written++
+    if (old) {
+      if (old.score === parsed.score && old.mark === parsed.mark) continue
+      // 结果改了，之前的销账就不再适用：达标了不需要销账，仍未达标则重新追踪
+      await ctx.update(checkResults, old.id, { ...parsed, clearedAt: null, clearedNote: "", updatedAt: now })
+    } else {
+      await ctx.insert(checkResults, { checkId: check.id, studentId: student.id, ...parsed, updatedAt: now })
+    }
+  }
+  for (const id of removed) await ctx.remove(checkResults, id)
+  for (const id of removedExpectations) await ctx.remove(checkExpectations, id)
+  await syncCheckPoints(ctx, check.id, removed, removedExpectations)
+
+  const after = await db.select().from(checkResults).where(eq(checkResults.checkId, check.id))
+  ctx.summary = `登记「${check.title}」：${records.length} 人`
+  return { written, cleared: removed.length, stats: checkStats(check, after) }
+}
 
 // ---- 待过关池 ----
 
@@ -572,12 +620,11 @@ export async function checksBrief({ date, classId, subject }: { date: string; cl
     firstSteps: { checkId: dictation?.id ?? null, recorded: !!dictationResult },
     pending,
     todayChecks: todays.map((check) => {
-      const rows = results.filter(
-        (r) => r.checkId === check.id && (classId === undefined || rosterIds.has(r.studentId)),
-      )
+      const rows = results.filter((r) => r.checkId === check.id)
       return {
         ...check,
-        unrecorded: classId === undefined ? undefined : roster.length - rows.length,
+        unrecorded:
+          classId === undefined ? undefined : roster.length - rows.filter((r) => rosterIds.has(r.studentId)).length,
         stats: checkStats(check, rows),
       }
     }),
@@ -635,6 +682,8 @@ export const clearPending = defineOp({
       .innerJoin(students, eq(students.id, checkResults.studentId))
       .where(inArray(checkResults.id, [...ids]))
     if (rows.length !== ids.size) throw new OpError(404, "有记录不存在，请重新查询待过关名单")
+    const wrongClass = cls && rows.find(({ c }) => c.classId !== cls.id)
+    if (wrongClass) await resolveCheck(wrongClass.c.id, cls.id)
     const cleared: string[] = []
     const skipped: string[] = []
     for (const { r, c, s } of rows) {

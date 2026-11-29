@@ -230,7 +230,7 @@ it("MCP 暴露学科字段和班主任口径，调用筛选操作使用相同的
       arguments: { class: classCode, title: "MCP 写入", subject: "English" },
     })
     expect(call.isError).toBeFalsy()
-    expect(call.content).toMatchObject([{ type: "text", text: expect.stringContaining('"subject": "英语"') }])
+    expect(call.content).toMatchObject([{ type: "text", text: expect.stringContaining('"subject":"英语"') }])
     const list = await client.callTool({ name: "checks_list", arguments: { class: classCode, subject: "英" } })
     expect(list.content).toMatchObject([{ type: "text", text: expect.stringContaining("MCP 写入") }])
   } finally {

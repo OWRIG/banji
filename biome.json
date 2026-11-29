@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/@biomejs/biome/configuration_schema.json",
   "files": {
-    "includes": ["**", "!dist", "!data", "!drizzle", "!.agents", "!src/web/routeTree.gen.ts"]
+    "includes": ["**", "!dist", "!data", "!drizzle", "!.agents", "!docs/ui-rewrite", "!src/web/routeTree.gen.ts"]
   },
   "formatter": {
     "indentStyle": "space",

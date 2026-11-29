@@ -12,7 +12,7 @@ import {
   AlertDialogTitle,
 } from "@/web/components/ui/alert-dialog"
 import { Button } from "@/web/components/ui/button"
-import { callOp, useUndo } from "@/web/lib/ops"
+import { callOp, toastUndoable, useUndo } from "@/web/lib/ops"
 
 // 危险操作（删除、导入覆盖）：先调用一次拿到预览，弹窗让老师确认，再带确认码真正执行。
 
@@ -49,8 +49,7 @@ export function useDangerOp<N extends OpName>(
       // 先离开页面（例如删除后回到列表），再刷新数据，避免刷新已经删除的记录
       await opts.onDone?.()
       await queryClient.invalidateQueries({ queryKey: ["op"] })
-      const id = out.changesetId
-      toast.success(out.summary, id ? { action: { label: "撤销", onClick: () => undo(id) } } : undefined)
+      toastUndoable(out.summary, out.changesetId, undo)
     } catch (err) {
       toast.error((err as Error).message)
     } finally {

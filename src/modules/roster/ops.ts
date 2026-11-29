@@ -1,9 +1,10 @@
 import { and, asc, eq, inArray, sql } from "drizzle-orm"
 import { z } from "zod"
 import { classRef, confirmField, defineOp, OpError, studentRef } from "@/server/core/define"
-import { cleanName, resolveClass, resolveOptionalClass, resolveStudents } from "@/server/core/resolve"
+import { resolveClass, resolveOptionalClass, resolveStudentRefs, resolveStudents } from "@/server/core/resolve"
 import { db } from "@/server/db"
 import { classes, groups, students } from "@/server/db/schema"
+import { cleanName } from "@/shared/student-ref"
 
 // 班级、分组、学生名册
 
@@ -60,6 +61,110 @@ export const listGroups = defineOp({
   },
 })
 
+const groupRef = z
+  .union([z.number().int().positive(), z.string().trim().min(1), z.null()])
+  .describe("本班已有的组名或组编号；null 表示不分组。找不到时会列出本班分组。")
+
+async function resolveGroup(classId: number, ref: z.output<typeof groupRef>) {
+  if (ref === null) return null
+  const gs = await db.select().from(groups).where(eq(groups.classId, classId))
+  const group = gs.find((g) => g.id === ref || g.name === ref)
+  if (!group) throw new OpError(404, `找不到分组「${ref}」，本班现有分组：${gs.map((g) => g.name).join("、") || "无"}`)
+  return group.id
+}
+
+const classCode = z.string().trim().min(1).describe("唯一的班级代号，例如 705")
+const studentNo = z.string().trim().min(1).describe("全校唯一的学号，请用字符串保留前导零")
+const studentName = z
+  .string()
+  .trim()
+  .transform(cleanName)
+  .pipe(z.string().min(1, "姓名不能为空"))
+  .describe("学生姓名，空白和星号会去掉")
+
+export const createClass = defineOp({
+  name: "classes.create",
+  title: "新建班级",
+  description: "新建一个空班级，班级代号不能重复。可撤销。",
+  kind: "write",
+  input: z.object({ code: classCode, name: z.string().trim().min(1).describe("班级名称，例如 七5班") }),
+  run: async (ctx, input) => {
+    const [existing] = await db.select().from(classes).where(eq(classes.code, input.code))
+    if (existing) throw new OpError(409, `班级代号 ${input.code} 已用于「${existing.name}」`)
+    const row = await ctx.insert(classes, input)
+    ctx.summary = `新建班级「${row.name}」`
+    return row
+  },
+})
+
+async function assertStudentNoAvailable(no: string, studentId?: number) {
+  const [existing] = await db.select().from(students).where(eq(students.studentNo, no))
+  if (existing && existing.id !== studentId) {
+    const cls = await resolveClass(existing.classId)
+    throw new OpError(409, `学号 ${no} 已用于「${cls.name}」的${existing.name}，可用 students.update 修改原名册`)
+  }
+}
+
+export const createStudent = defineOp({
+  name: "students.create",
+  title: "新增学生",
+  description: "给指定班级新增一名在册学生，学号不能重复。可用已有组名指定分组，找不到班级或组会报错。可撤销。",
+  kind: "write",
+  input: z.object({ class: classRef, name: studentName, studentNo, group: groupRef.optional() }),
+  run: async (ctx, input) => {
+    const cls = await resolveClass(input.class)
+    await assertStudentNoAvailable(input.studentNo)
+    const groupId = await resolveGroup(cls.id, input.group ?? null)
+    const row = await ctx.insert(students, { classId: cls.id, name: input.name, studentNo: input.studentNo, groupId })
+    ctx.summary = `将 ${row.name}（${row.studentNo}）加入「${cls.name}」${typeof input.group === "string" ? `的「${input.group}」` : ""}`
+    return row
+  },
+})
+
+export const updateStudent = defineOp({
+  name: "students.update",
+  title: "修改学生名册",
+  description:
+    "可改姓名、学号、分组，或转班、标记离班及恢复在册。按姓名或学号查找，找不到或多人匹配时会报错；原有成绩、检查等仍挂在同一学生和原场次。可撤销。",
+  kind: "write",
+  input: z.object({
+    student: studentRef,
+    class: classRef.optional().describe("学生当前或离班前的班级，用来区分重名"),
+    name: studentName.optional(),
+    studentNo: studentNo.optional(),
+    toClass: classRef.optional().describe("转入的班级；转班时省略 group 会清空旧班分组"),
+    group: groupRef.optional().describe("目标班级的已有组名或组编号；null 移出分组；同班省略时保留"),
+    active: z.boolean().optional().describe("false 标记离班，true 恢复在册；转班默认恢复在册"),
+  }),
+  run: async (ctx, input) => {
+    const from = await resolveOptionalClass(input.class)
+    const [student] = await resolveStudentRefs([input.student], from?.id, { includeInactive: true })
+    const target = await resolveClass(input.toClass ?? student.classId)
+    const transferred = student.classId !== target.id
+    if (input.studentNo !== undefined) await assertStudentNoAvailable(input.studentNo, student.id)
+    const groupId =
+      input.group !== undefined ? await resolveGroup(target.id, input.group) : transferred ? null : student.groupId
+    const row = {
+      ...student,
+      classId: target.id,
+      name: input.name ?? student.name,
+      studentNo: input.studentNo ?? student.studentNo,
+      active: input.active ?? (transferred || student.active),
+      groupId,
+    }
+    const changes = [
+      row.name !== student.name ? `改名为 ${row.name}` : "",
+      row.studentNo !== student.studentNo ? `学号改为 ${row.studentNo}` : "",
+      transferred ? `转入「${target.name}」` : "",
+      row.groupId !== student.groupId ? (input.group == null ? "移出原分组" : `调入分组「${input.group}」`) : "",
+      row.active !== student.active ? (row.active ? "恢复在册" : `离开「${target.name}」`) : "",
+    ].filter(Boolean)
+    if (changes.length) await ctx.update(students, student.id, row)
+    ctx.summary = `${student.name}：${changes.join("、") || "名册未变动"}`
+    return row
+  },
+})
+
 export const setStudentGroup = defineOp({
   name: "students.setGroup",
   title: "调整学生分组",
@@ -67,19 +172,13 @@ export const setStudentGroup = defineOp({
   kind: "write",
   input: z.object({
     class: classRef,
-    students: z.array(studentRef).min(1),
-    group: z.union([z.number().int(), z.string().trim().min(1), z.null()]).describe("组名、组编号，或 null"),
+    students: z.array(studentRef).min(1).describe("本班学生的姓名、学号或内部编号，找不到或有歧义会一次报出"),
+    group: groupRef,
   }),
   run: async (ctx, input) => {
     const cls = await resolveClass(input.class)
     const ss = await resolveStudents(input.students, cls.id)
-    let groupId: number | null = null
-    if (input.group != null) {
-      const gs = await db.select().from(groups).where(eq(groups.classId, cls.id))
-      const g = gs.find((x) => x.id === input.group || x.name === input.group)
-      if (!g) throw new OpError(404, `找不到分组「${input.group}」，现有：${gs.map((x) => x.name).join("、")}`)
-      groupId = g.id
-    }
+    const groupId = await resolveGroup(cls.id, input.group)
     for (const s of ss) await ctx.update(students, s.id, { groupId })
     ctx.summary = `调整分组：${ss.map((s) => s.name).join("、")}`
     return { updated: ss.length }
@@ -226,4 +325,12 @@ export async function activeStudents(classId: number) {
 
 export async function studentsByIds(ids: number[]) {
   return ids.length ? db.select().from(students).where(inArray(students.id, ids)) : []
+}
+
+/** 保留已登记的历史学生，同时补上当前在册、尚未登记的学生。 */
+export async function withHistoricalStudents(roster: Awaited<ReturnType<typeof activeStudents>>, ids: number[]) {
+  const currentIds = new Set(roster.map((student) => student.id))
+  const historical = [...new Set(ids)].filter((id) => !currentIds.has(id))
+  if (!historical.length) return roster
+  return [...roster, ...(await studentsByIds(historical))].sort((a, b) => a.studentNo.localeCompare(b.studentNo, "zh"))
 }

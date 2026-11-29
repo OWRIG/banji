@@ -1,15 +1,13 @@
 import { and, eq } from "drizzle-orm"
 import { db } from "@/server/db"
 import { classes, students } from "@/server/db/schema"
+import { matchStudent } from "@/shared/student-ref"
 import { OpError } from "./define"
+
+export { cleanName } from "@/shared/student-ref"
 
 // 把"人话"指代解析成数据库记录（班级、学生是所有模块共用的）。agent 和 CLI 习惯用姓名、班级代号，网页用内部编号。
 // 原则：对不上或有歧义时直接报错并列出候选，绝不猜。
-
-/** 姓名规整：去掉空白和 * 号（名单里的星号标记不做任何功能） */
-export function cleanName(name: string) {
-  return name.replace(/[\s*＊]/g, "")
-}
 
 export type ClassRow = typeof classes.$inferSelect
 export type StudentRow = typeof students.$inferSelect
@@ -39,42 +37,36 @@ export async function resolveOptionalClass(ref: string | number | undefined) {
  * 解析一批学生。所有对不上的一次性报出来，方便 agent 一次改正。
  * 字符串先按学号精确匹配，再按姓名（去掉 * 号和空格）精确匹配；限定了班级就只在该班找。
  */
-export async function resolveStudents(refs: (string | number)[], classId?: number): Promise<StudentRow[]> {
+export async function resolveStudentRefs(
+  refs: (string | number)[],
+  classId?: number,
+  options: { includeInactive?: boolean; missingStatus?: 404 | 409 } = {},
+): Promise<StudentRow[]> {
   const pool = await db
     .select()
     .from(students)
-    .where(classId ? and(eq(students.classId, classId), eq(students.active, true)) : eq(students.active, true))
+    .where(
+      and(
+        classId === undefined ? undefined : eq(students.classId, classId),
+        options.includeInactive ? undefined : eq(students.active, true),
+      ),
+    )
   const problems: string[] = []
   const out: StudentRow[] = []
   for (const ref of refs) {
-    if (typeof ref === "number") {
-      const s = pool.find((p) => p.id === ref)
-      if (s) out.push(s)
-      else problems.push(`找不到编号为 ${ref} 的学生`)
-      continue
-    }
-    const key = cleanName(ref)
-    const byNo = pool.filter((p) => p.studentNo === key)
-    const matches = byNo.length ? byNo : pool.filter((p) => cleanName(p.name) === key)
-    if (matches.length === 1) {
-      out.push(matches[0])
-    } else if (matches.length > 1) {
-      problems.push(
-        `「${ref}」有重名：${matches.map((m) => `${m.name}（学号 ${m.studentNo}）`).join("、")}，请改用学号`,
-      )
-    } else {
-      const near = pool.filter((p) => cleanName(p.name).includes(key) || key.includes(cleanName(p.name)))
-      problems.push(
-        near.length
-          ? `找不到「${ref}」，是不是：${near
-              .slice(0, 5)
-              .map((m) => `${m.name}（${m.studentNo}）`)
-              .join("、")}？`
-          : `找不到学生「${ref}」`,
-      )
-    }
+    const match = matchStudent(pool, ref)
+    if (match.student) out.push(match.student)
+    else problems.push(match.problem)
   }
-  if (problems.length) throw new OpError(409, problems.join("\n"), { problems })
+  if (problems.length) {
+    const scope = classId === undefined ? "" : `在「${(await resolveClass(classId)).name}」的名册中：\n`
+    throw new OpError(options.missingStatus ?? 409, scope + problems.join("\n"), { problems })
+  }
+  return out
+}
+
+export async function resolveStudents(refs: (string | number)[], classId?: number) {
+  const out = await resolveStudentRefs(refs, classId)
   // 去重，保持顺序
   return out.filter((s, i) => out.findIndex((x) => x.id === s.id) === i)
 }

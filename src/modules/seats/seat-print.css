@@ -1,0 +1,68 @@
+.seat-print {
+  display: none;
+}
+
+@page seat-layout {
+  size: A4 landscape;
+  margin: 12mm;
+}
+
+@media print {
+  body:has(> .seat-print) > :not(.seat-print) {
+    display: none;
+  }
+
+  .seat-print {
+    page: seat-layout;
+    display: block;
+    color: black;
+    background: white;
+    font-size: 10pt;
+  }
+
+  .seat-print header,
+  .seat-print-podium {
+    display: flex;
+    align-items: center;
+    gap: 3mm;
+  }
+
+  .seat-print header {
+    justify-content: space-between;
+    margin-bottom: 4mm;
+  }
+
+  .seat-print h1 {
+    font-size: 16pt;
+    font-weight: 700;
+  }
+
+  .seat-print-podium {
+    flex-wrap: wrap;
+    justify-content: center;
+    margin: 3mm 0;
+  }
+
+  .seat-print-podium > * {
+    border: 1px solid;
+    padding: 1mm 5mm;
+  }
+
+  .seat-print table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    text-align: center;
+  }
+
+  .seat-print td {
+    border: 1px solid;
+    padding: 0 1mm;
+    overflow-wrap: anywhere;
+  }
+
+  .seat-print .seat-print-aisle {
+    width: 4mm;
+    border: 0;
+  }
+}

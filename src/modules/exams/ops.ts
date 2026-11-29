@@ -1,9 +1,9 @@
 import { and, asc, desc, eq, inArray, lt, ne, or } from "drizzle-orm"
 import { z } from "zod"
-import { activeStudents } from "@/modules/roster/ops"
-import { classRef, confirmField, defineOp, OpError, studentRef } from "@/server/core/define"
+import { activeStudents, withHistoricalStudents } from "@/modules/roster/ops"
+import { type Ctx, classRef, confirmField, defineOp, OpError, studentRef } from "@/server/core/define"
 import { syncAutoPoints } from "@/server/core/points-engine"
-import { resolveClass, resolveOptionalClass, resolveStudents } from "@/server/core/resolve"
+import { resolveClass, resolveOptionalClass, resolveStudentRefs } from "@/server/core/resolve"
 import { DEFAULT_SUBJECT, normalizeSubject, subjectRef } from "@/server/core/subjects"
 import { db } from "@/server/db"
 import { classes } from "@/server/db/schema"
@@ -36,7 +36,9 @@ type Exam = typeof exams.$inferSelect
 type ScoreRow = typeof examScores.$inferSelect
 
 const typeEnum = z.enum(Object.keys(examTypes) as [ExamType, ...ExamType[]])
-const examRef = z.union([z.number().int().positive(), z.string().trim().min(1)]).describe("考试：编号或标题")
+const examRef = z
+  .union([z.number().int().positive(), z.string().trim().min(1)])
+  .describe("考试：编号或标题。同名请指定班级或编号；若同时给编号和班级，必须与实际班级一致。")
 const dateField = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, "日期格式是 YYYY-MM-DD")
@@ -88,7 +90,12 @@ export async function resolveExam(ref: string | number, classId?: number) {
     )
   if (rows.length === 0) throw new OpError(404, `找不到考试「${ref}」，可以先用 exams.list 查看`)
   if (rows.length > 1) throw new OpError(409, `有多场名为「${ref}」的考试（多个班同名），请指定班级或改用编号`)
-  return rows[0]
+  const row = rows[0]
+  if (classId !== undefined && row.classId !== classId) {
+    const actual = await resolveClass(row.classId)
+    throw new OpError(409, `考试「${row.title}」实际属于「${actual.name}」（${actual.code}），与指定班级不一致`)
+  }
+  return row
 }
 
 /** 科目参数：不填时有总分用总分，否则用第一科 */
@@ -108,8 +115,13 @@ function pickSubject(exam: Exam, subject: string | undefined) {
 
 /** 一场考试的成绩表：每个学生每科的成绩、总分、名次 */
 export async function examMatrix(exam: Exam, classRoster?: Awaited<ReturnType<typeof activeStudents>>) {
-  const roster = classRoster ?? (await activeStudents(exam.classId))
+  const current = classRoster ?? (await activeStudents(exam.classId))
   const rows = await db.select().from(examScores).where(eq(examScores.examId, exam.id))
+  const roster = await withHistoricalStudents(
+    current,
+    rows.map((r) => r.studentId),
+  )
+  const currentIds = new Set(current.map((student) => student.id))
   const cells = new Map<number, Record<string, ScoreRow>>()
   for (const r of rows) cells.set(r.studentId, { ...cells.get(r.studentId), [r.subject]: r })
 
@@ -131,7 +143,7 @@ export async function examMatrix(exam: Exam, classRoster?: Awaited<ReturnType<ty
     }
     ranks.set(subject, computed)
   }
-  return { roster, cells, value, subjects, ranks }
+  return { roster, currentIds, cells, value, subjects, ranks }
 }
 
 type Matrix = Awaited<ReturnType<typeof examMatrix>>
@@ -319,12 +331,29 @@ async function progressOf(
 
 // ---- 操作 ----
 
+const examEntries = z
+  .array(
+    z.object({
+      student: studentRef,
+      subject: subjectField,
+      value: z
+        .union([z.number(), z.string(), z.null()])
+        .optional()
+        .describe("分数，或 请假/缺考；null 表示清除；不传表示不改分数"),
+      classRank: z.number().int().positive().nullable().optional().describe("成绩单上的班级名次"),
+      schoolRank: z.number().int().positive().nullable().optional().describe("成绩单上的年级/校名次"),
+      note: z.string().trim().max(200).optional().describe("备注，例如「系统排除，按 0 分计」"),
+    }),
+  )
+  .min(1)
+  .describe("本班成绩条目；student 可用姓名或学号，所有对不上或有歧义的人会一次报齐")
+
 export const createExam = defineOp({
   name: "exams.create",
   title: "新建考试",
   description:
     `新建一场考试（${Object.values(examTypes).join("/")}）。可以一次给几个班建同一场考试（同一张卷子），之后能做班级对比。` +
-    "科目不填时默认只有英语（满分 100）。",
+    "科目不填时默认只有英语（满分 100）。建单个班级时可同时传 results，按姓名或学号登记并返回统计；有错误时整场不保存。",
   kind: "write",
   input: z.object({
     class: z.union([classRef, z.array(classRef).min(1)]).describe("班级，或几个班级（同一张卷子）"),
@@ -332,12 +361,16 @@ export const createExam = defineOp({
     title: z.string().trim().min(1, "请填写考试名称").max(100),
     date: dateField,
     subjects: subjectsField.optional(),
+    results: examEntries
+      .optional()
+      .describe("单班建考试时可带初始成绩，格式与 exams.record 相同；找不到或有歧义会一次报齐"),
     paperGroup: z.string().trim().max(100).optional().describe("同卷标记；一次建多个班时默认用考试名称"),
   }),
   run: async (ctx, input) => {
     const refs = Array.isArray(input.class) ? input.class : [input.class]
     const list = []
     for (const ref of refs) list.push(await resolveClass(ref))
+    if (input.results && list.length !== 1) throw new OpError(400, "带初始成绩时请只指定一个班级")
     const subjects = input.subjects
       ? subjectsForWrite(input.subjects)
       : [{ name: DEFAULT_SUBJECT, full: 100, inTotal: true }]
@@ -349,18 +382,19 @@ export const createExam = defineOp({
         .from(exams)
         .where(and(eq(exams.classId, cls.id), eq(exams.title, input.title)))
       if (dup.length) throw new OpError(409, `${cls.name} 已经有一场「${input.title}」，换个名称`)
-      created.push(
-        await ctx.insert(exams, {
-          classId: cls.id,
-          type: input.type,
-          title: input.title,
-          date: input.date ?? null,
-          subjects,
-          paperGroup,
-        }),
-      )
+      const exam = await ctx.insert(exams, {
+        classId: cls.id,
+        type: input.type,
+        title: input.title,
+        date: input.date ?? null,
+        subjects,
+        paperGroup,
+      })
+      const recorded = input.results ? await recordExamEntries(ctx, exam, input.results) : undefined
+      created.push({ ...exam, ...(recorded ?? {}) })
     }
-    ctx.summary = `新建考试「${input.title}」（${list.map((c) => c.name).join("、")}）`
+    const written = created[0]?.written
+    ctx.summary = `新建考试「${input.title}」（${list.map((c) => c.name).join("、")}）${written === undefined ? "" : `，登记 ${written} 条成绩`}`
     return created
   },
 })
@@ -474,8 +508,10 @@ export const getExam = defineOp({
     const m = await examMatrix(exam)
     const rows = m.roster.map((s) => {
       const c = m.cells.get(s.id) ?? {}
+      const current = m.currentIds.has(s.id)
       return {
-        student: { id: s.id, name: s.name, studentNo: s.studentNo, groupId: s.groupId },
+        student: { id: s.id, name: s.name, studentNo: s.studentNo, groupId: current ? s.groupId : null },
+        current,
         cells: Object.fromEntries(
           m.subjects.map((subject) => {
             const r = c[subject]
@@ -517,84 +553,79 @@ export const recordScores = defineOp({
   name: "exams.record",
   title: "登记考试成绩",
   description:
-    "批量登记成绩。每一项：student 学生、subject 科目（单科考试可省略）、value 分数或 请假/缺考（null 或空字符串表示清除）。" +
+    "批量登记成绩。本班姓名或学号均可，找不到或有歧义的姓名会一次报齐；超分也会逐条指出。每一项：student 学生、subject 科目（单科考试可省略）、value 分数或 请假/缺考（null 或空字符串表示清除）。" +
     `也可以只登记导入的名次 classRank / schoolRank，或备注 note；总分的名次用 subject:"${TOTAL}"，总分本身自动相加。`,
   kind: "write",
   input: z.object({
     exam: examRef,
     class: classRef.optional(),
-    results: z
-      .array(
-        z.object({
-          student: studentRef,
-          subject: subjectField,
-          value: z
-            .union([z.number(), z.string(), z.null()])
-            .optional()
-            .describe("分数，或 请假/缺考；null 表示清除；不传表示不改分数"),
-          classRank: z.number().int().positive().nullable().optional().describe("成绩单上的班级名次"),
-          schoolRank: z.number().int().positive().nullable().optional().describe("成绩单上的年级/校名次"),
-          note: z.string().trim().max(200).optional().describe("备注，例如「系统排除，按 0 分计」"),
-        }),
-      )
-      .min(1),
+    results: examEntries,
   }),
   run: async (ctx, input) => {
     const cls = await resolveOptionalClass(input.class)
     const exam = await resolveExam(input.exam, cls?.id)
-    const ss = await resolveStudents(
-      input.results.map((r) => r.student),
-      exam.classId,
-    )
-    const bad = input.results
-      .filter((r) => r.value !== undefined && parseScoreValue(r.value) === null)
-      .map((r) => `${r.student}=${r.value}`)
-    if (bad.length) throw new OpError(400, `看不懂这些成绩：${bad.join("、")}。可以填分数，或 请假/缺考`)
-
-    const existing = await db.select().from(examScores).where(eq(examScores.examId, exam.id))
-    const now = new Date().toISOString()
-    let written = 0
-    let cleared = 0
-    for (const item of input.results) {
-      const [student] = await resolveStudents([item.student], exam.classId)
-      const subject = pickSubject(exam, item.subject)
-      const full = fullOf(exam.subjects, subject)
-      const old = existing.find((r) => r.studentId === student.id && r.subject === subject)
-      const parsed = item.value === undefined ? undefined : parseScoreValue(item.value)
-      if (subject === TOTAL && parsed !== undefined) {
-        throw new OpError(400, `总分由各科相加，不能直接登记；${student.name} 请登记各科分数`)
-      }
-      if (parsed && parsed !== "clear" && parsed.score != null && parsed.score > full) {
-        throw new OpError(400, `${student.name} 的${subject} ${parsed.score} 分超过了满分 ${full}`)
-      }
-      if (parsed === "clear") {
-        if (old) {
-          await ctx.remove(examScores, old.id)
-          cleared++
-        }
-        continue
-      }
-      const set = {
-        ...(parsed ? { score: parsed.score, status: parsed.status } : {}),
-        ...(item.classRank !== undefined ? { classRank: item.classRank } : {}),
-        ...(item.schoolRank !== undefined ? { schoolRank: item.schoolRank } : {}),
-        ...(item.note !== undefined ? { note: item.note } : {}),
-      }
-      if (Object.keys(set).length === 0) continue
-      written++
-      if (old) {
-        const same = (Object.keys(set) as (keyof typeof set)[]).every((k) => old[k] === set[k])
-        if (!same) await ctx.update(examScores, old.id, { ...set, updatedAt: now })
-      } else {
-        await ctx.insert(examScores, { examId: exam.id, studentId: student.id, subject, ...set, updatedAt: now })
-      }
-    }
-    const names = [...new Set(ss.map((s) => s.name))]
-    ctx.summary = `登记「${exam.title}」成绩：${names.slice(0, 3).join("、")}${names.length > 3 ? ` 等 ${names.length} 人` : ""}`
-    const m = await examMatrix(exam)
-    return { written, cleared, stats: statsOf(exam, m) }
+    return recordExamEntries(ctx, exam, input.results)
   },
 })
+
+async function recordExamEntries(ctx: Ctx, exam: Exam, results: z.output<typeof examEntries>) {
+  const ss = await resolveStudentRefs(
+    results.map((r) => r.student),
+    exam.classId,
+  )
+  const problems: string[] = []
+  const seen = new Set<string>()
+  const entries = results.map((item, i) => {
+    const student = ss[i]
+    const subject =
+      item.subject === undefined && exam.subjects.length === 1 ? exam.subjects[0].name : pickSubject(exam, item.subject)
+    const parsed = item.value === undefined ? undefined : parseScoreValue(item.value)
+    const full = fullOf(exam.subjects, subject)
+    const key = `${student.id}:${subject}`
+    if (seen.has(key)) problems.push(`${student.name} 的${subject}出现多次`)
+    seen.add(key)
+    if (parsed === null) problems.push(`看不懂这些成绩：${student.name}=${item.value}，可以填分数，或请假/缺考`)
+    else if (subject === TOTAL && parsed !== undefined) {
+      problems.push(`总分由各科相加，不能直接登记；${student.name} 请登记各科分数`)
+    } else if (parsed && parsed !== "clear" && parsed.score != null && parsed.score > full) {
+      problems.push(`${student.name} 的${subject} ${parsed.score} 分超过了满分 ${full}`)
+    }
+    return { student, item, subject, parsed }
+  })
+  if (problems.length) throw new OpError(400, problems.join("\n"), { problems })
+  const existing = await db.select().from(examScores).where(eq(examScores.examId, exam.id))
+  const now = new Date().toISOString()
+  let written = 0
+  let cleared = 0
+  for (const { item, student, subject, parsed } of entries) {
+    const old = existing.find((r) => r.studentId === student.id && r.subject === subject)
+    if (parsed === "clear") {
+      if (old) {
+        await ctx.remove(examScores, old.id)
+        cleared++
+      }
+      continue
+    }
+    const set = {
+      ...(parsed ? { score: parsed.score, status: parsed.status } : {}),
+      ...(item.classRank !== undefined ? { classRank: item.classRank } : {}),
+      ...(item.schoolRank !== undefined ? { schoolRank: item.schoolRank } : {}),
+      ...(item.note !== undefined ? { note: item.note } : {}),
+    }
+    if (Object.keys(set).length === 0) continue
+    written++
+    if (old) {
+      const same = (Object.keys(set) as (keyof typeof set)[]).every((k) => old[k] === set[k])
+      if (!same) await ctx.update(examScores, old.id, { ...set, updatedAt: now })
+    } else {
+      await ctx.insert(examScores, { examId: exam.id, studentId: student.id, subject, ...set, updatedAt: now })
+    }
+  }
+  const names = [...new Set(ss.map((s) => s.name))]
+  ctx.summary = `登记「${exam.title}」成绩：${names.slice(0, 3).join("、")}${names.length > 3 ? ` 等 ${names.length} 人` : ""}`
+  const m = await examMatrix(exam)
+  return { written, cleared, stats: statsOf(exam, m) }
+}
 
 export const analyzeExam = defineOp({
   name: "exams.analyze",

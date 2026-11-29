@@ -50,13 +50,13 @@ it("仅预览自动座位，先按小组再按学号，未分组在最后", asyn
   const { data } = await runOp(ops["seats.get"], { class: "七5班" }, actor)
   expect(data).toMatchObject({
     automatic: true,
-    layout: { rows: 1, cols: 4, podium: "front" },
+    layout: { rows: 1, cols: 4, view: "students" },
     unseated: [],
   })
   expect(data.layout.cells.map((x) => x.studentId)).toEqual([second, third, first, fourth])
   expect(await db.select().from(seatLayouts)).toHaveLength(0)
   const empty = await runOp(ops["seats.get"], { class: "708" }, actor)
-  expect(empty.data.layout).toEqual({ rows: 1, cols: 1, podium: "front", cells: [] })
+  expect(empty.data.layout).toEqual({ rows: 1, cols: 1, view: "students", aisles: [], extras: [], cells: [] })
   await expect(runOp(ops["seats.get"], { class: "不在名册" }, actor)).rejects.toMatchObject({ status: 404 })
 })
 
@@ -75,7 +75,7 @@ it("整体保存及修改可撤销，检查座位范围、重复人和重复格"
   const initial = await runOp(ops["seats.set"], input, actor)
   const { data } = await runOp(ops["seats.get"], { class: cls }, actor)
   expect(data.automatic).toBe(false)
-  expect(data.layout).toEqual(initial.data)
+  expect(initial.data).toMatchObject(data.layout)
   expect(data.unseated.map((s) => s.studentNo)).toEqual(["70503", "70504"])
   const updated = await runOp(ops["seats.set"], { ...input, rows: 3 }, actor)
   expect(updated.data.rows).toBe(3)
@@ -131,7 +131,7 @@ it("交换两个座位、移动到空位、撤销，也能直接在自动座位�
   await expect(runOp(ops["seats.swap"], { class: cls, from: a, to: a }, actor)).rejects.toMatchObject({ status: 400 })
   await undo(move)
   await undo(swap)
-  expect((await runOp(ops["seats.get"], { class: cls }, actor)).data.layout).toEqual(initial.data)
+  expect(initial.data).toMatchObject((await runOp(ops["seats.get"], { class: cls }, actor)).data.layout)
   await undo(initial)
 })
 
@@ -166,4 +166,43 @@ it("学生转出后旧座位为空，交换不恢复旧占位，新班可安排�
   await undo(moved)
   await undo(transfer)
   await undo(initial)
+})
+
+it("按学生视角导入姓名和学号，保留空排、过道和特殊座位，错名则整表回滚", async () => {
+  const grid = Array.from({ length: 8 }, () => Array<string | null>(6).fill(null))
+  grid[6][0] = "70501"
+  grid[7][4] = "二号"
+  const input = { class: cls, grid, view: "students", aisles: [2], extras: [{ label: "讲台旁", student: "三号" }] }
+  const saved = await runOp(ops["seats.set"], input, actor)
+  let { data } = await runOp(ops["seats.get"], { class: cls }, actor)
+  expect(data.grid).toEqual(grid.map((row) => row.map((cell) => (cell === "70501" ? "一号" : cell))))
+  expect(data.layout.cells).toContainEqual(expect.objectContaining({ row: 1, col: 5 }))
+  expect(data.aisles).toEqual([2])
+  expect(data.extras).toMatchObject([{ label: "讲台旁", name: "三号" }])
+  expect(saved.data.unseated.map((s) => s.name)).toEqual(["四号"])
+
+  const bad = grid.map((row) => [...row])
+  bad[0][0] = "一"
+  bad[1][1] = "另班学生"
+  await expect(runOp(ops["seats.set"], { ...input, grid: bad }, actor)).rejects.toThrow(/是不是：一号[\s\S]*另班学生/)
+  await expect(runOp(ops["seats.set"], { ...input, grid: [["一号"], [null, null]] }, actor)).rejects.toThrow(/每排/)
+  await expect(
+    runOp(ops["seats.set"], { ...input, extras: [{ label: "讲台旁", student: "二号" }] }, actor),
+  ).rejects.toThrow(/多个座位/)
+  expect((await runOp(ops["seats.get"], { class: cls }, actor)).data).toEqual(data)
+
+  const swapped = await runOp(ops["seats.swap"], { class: cls, from: "70503", to: "二号" }, actor)
+  expect(swapped.data.extras[0].studentId).toBe(saved.data.cells[0].studentId)
+  await undo(swapped)
+  const moved = await runOp(ops["seats.shift"], { class: cls, cols: 2, rows: -1 }, actor)
+  expect(moved.data.moved).toBe(2)
+  data = (await runOp(ops["seats.get"], { class: cls }, actor)).data
+  expect(data.grid.at(0)?.[0]).toBe("二号")
+  expect(data.grid.at(7)?.[2]).toBe("一号")
+  expect(data.extras[0].name).toBe("三号")
+  await expect(runOp(ops["seats.shift"], { class: cls }, actor)).rejects.toMatchObject({ status: 400 })
+  await expect(runOp(ops["seats.shift"], { class: "无此班", cols: 2 }, actor)).rejects.toMatchObject({ status: 404 })
+  await undo(moved)
+  expect((await runOp(ops["seats.get"], { class: cls }, actor)).data.grid[7][4]).toBe("二号")
+  await undo(saved)
 })

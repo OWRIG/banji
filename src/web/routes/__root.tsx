@@ -1,170 +1,163 @@
 import { useQueryClient } from "@tanstack/react-query"
-import { createRootRoute, Link, Navigate, Outlet, useLocation, useMatch } from "@tanstack/react-router"
-import { BookOpen, GraduationCap, LayoutDashboard, LogOut, School, Settings, Users } from "lucide-react"
-import { type CSSProperties, useEffect } from "react"
+import { createRootRoute, Link, Navigate, Outlet, useLocation, useMatch, useNavigate } from "@tanstack/react-router"
+import { cn } from "cn"
+import { BookOpen, CalendarCheck2, Check, History, LogOut, Plus, Search, Settings, Users } from "lucide-react"
+import { type CSSProperties, useCallback, useEffect, useMemo, useState } from "react"
 import { Empty } from "@/web/components/common"
-import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from "@/web/components/ui/breadcrumb"
+import { NewCheckDialog } from "@/web/components/new-check-dialog"
+import { QuickPointsDialog } from "@/web/components/quick-points-dialog"
+import { StudentCommandDialog } from "@/web/components/student-command-dialog"
+import { StudentProfileSheet } from "@/web/components/student-profile"
+import { Badge } from "@/web/components/ui/badge"
 import { Button } from "@/web/components/ui/button"
-import { Separator } from "@/web/components/ui/separator"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/web/components/ui/sheet"
 import {
   Sidebar,
   SidebarContent,
   SidebarFooter,
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarGroupLabel,
   SidebarHeader,
   SidebarInset,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
   SidebarProvider,
-  SidebarTrigger,
-  useSidebar,
 } from "@/web/components/ui/sidebar"
 import { Toaster } from "@/web/components/ui/sonner"
-import { TooltipProvider } from "@/web/components/ui/tooltip"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/web/components/ui/tooltip"
 import { authClient } from "@/web/lib/auth-client"
-import { type ClassSummary, useClasses } from "@/web/lib/class"
+import { type ClassSummary, rememberClass, rememberedClass, useClasses } from "@/web/lib/class"
+import { useOp } from "@/web/lib/ops"
+import {
+  type NewCheckPreset,
+  type QuickPointsPreset,
+  type StudentSheetTarget,
+  WorkspaceProvider,
+} from "@/web/lib/workspace-context"
 
 export const Route = createRootRoute({
   component: RootLayout,
   notFoundComponent: () => (
-    <Empty
-      action={
-        <Button asChild size="sm" variant="outline">
-          <Link to="/">返回今天</Link>
-        </Button>
-      }
-    >
-      找不到这个页面，可能网址有误或记录已被删除。
-    </Empty>
+    <div className="p-8">
+      <Empty
+        action={
+          <Button asChild size="sm" variant="outline">
+            <Link to="/">返回今天</Link>
+          </Button>
+        }
+      >
+        找不到这个页面，可能网址有误或记录已被删除。
+      </Empty>
+    </div>
   ),
 })
 
-const todayNav = [{ to: "/", label: "今天", icon: LayoutDashboard }] as const
-const supportNav = [
-  { to: "/students", label: "学生", icon: Users },
-  { to: "/guide", label: "使用说明", icon: BookOpen },
-  { to: "/settings", label: "设置", icon: Settings },
-] as const
-
-type NavItem = (typeof todayNav)[number] | (typeof supportNav)[number]
-
-function isCurrent(pathname: string, to: string) {
-  return pathname === to || (to !== "/" && pathname.startsWith(`${to}/`))
+function shortClassLabel(name: string) {
+  return name.length > 4 ? name.slice(0, 4) : name
 }
 
-function NavGroup({ label, items, pathname }: { label: string; items: readonly NavItem[]; pathname: string }) {
-  const { setOpenMobile } = useSidebar()
-  return (
-    <SidebarGroup>
-      <SidebarGroupLabel>{label}</SidebarGroupLabel>
-      <SidebarGroupContent>
-        <SidebarMenu>
-          {items.map((item) => {
-            const Icon = item.icon
-            return (
-              <SidebarMenuItem key={item.to}>
-                <SidebarMenuButton
-                  asChild
-                  isActive={isCurrent(pathname, item.to)}
-                  tooltip={item.label}
-                  className="max-md:min-h-11 data-active:bg-sidebar-primary/10 data-active:text-sidebar-primary"
-                >
-                  <Link to={item.to} activeOptions={{ exact: item.to === "/" }} onClick={() => setOpenMobile(false)}>
-                    <Icon aria-hidden />
-                    <span>{item.label}</span>
-                  </Link>
-                </SidebarMenuButton>
-              </SidebarMenuItem>
-            )
-          })}
-        </SidebarMenu>
-      </SidebarGroupContent>
-    </SidebarGroup>
-  )
-}
-
-function ClassNav({ classes, code }: { classes: ClassSummary[]; code?: string }) {
-  const { setOpenMobile } = useSidebar()
-  if (!classes.length) return null
-  return (
-    <SidebarGroup>
-      <SidebarGroupLabel>班级</SidebarGroupLabel>
-      <SidebarGroupContent>
-        <SidebarMenu>
-          {classes.map((klass) => (
-            <SidebarMenuItem key={klass.code}>
-              <SidebarMenuButton
-                asChild
-                isActive={code === klass.code}
-                tooltip={klass.name}
-                className="max-md:min-h-11 data-active:bg-sidebar-primary/10 data-active:text-sidebar-primary"
-              >
-                <Link to="/classes/$code" params={{ code: klass.code }} onClick={() => setOpenMobile(false)}>
-                  <School aria-hidden />
-                  <span>{klass.name}</span>
-                </Link>
-              </SidebarMenuButton>
-            </SidebarMenuItem>
-          ))}
-        </SidebarMenu>
-      </SidebarGroupContent>
-    </SidebarGroup>
-  )
-}
-
-function WorkspaceSidebar({
+function SlimRail({
   appName,
   classes,
   code,
   pathname,
+  pendingCount,
   signOut,
 }: {
   appName: string
   classes: ClassSummary[]
   code?: string
   pathname: string
+  pendingCount: number
   signOut: () => Promise<void>
 }) {
-  const { setOpenMobile } = useSidebar()
+  const isToday = pathname === "/"
+  const isSettings = pathname === "/settings" || pathname === "/guide"
+
   return (
-    <Sidebar variant="inset" collapsible="icon" className="no-print">
-      <SidebarHeader>
-        <SidebarMenu>
+    <Sidebar
+      collapsible="none"
+      className="no-print hidden h-svh w-(--sidebar-width) shrink-0 border-r bg-sidebar md:sticky md:top-0 md:flex"
+    >
+      <SidebarHeader className="items-center px-2 pt-3 pb-2">
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Link
+              to="/"
+              aria-label={appName}
+              className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-xs transition-opacity hover:opacity-90"
+            >
+              <BookOpen className="size-4" aria-hidden />
+            </Link>
+          </TooltipTrigger>
+          <TooltipContent side="right">{appName}</TooltipContent>
+        </Tooltip>
+      </SidebarHeader>
+
+      <SidebarContent className="px-1.5 py-1">
+        <nav aria-label="主导航">
+          <SidebarMenu className="gap-1">
+            <SidebarMenuItem>
+              <SidebarMenuButton
+                asChild
+                isActive={isToday}
+                className="relative flex h-auto flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-2 text-[11px] font-medium data-active:bg-primary/12 data-active:text-primary"
+              >
+                <Link to="/" activeOptions={{ exact: true }}>
+                  <CalendarCheck2 className="size-4.5" aria-hidden />
+                  <span>今天</span>
+                  {pendingCount > 0 && (
+                    <span className="absolute top-1 right-1.5 min-w-4 rounded-full bg-warning px-1 text-center text-[10px] leading-4 font-semibold text-white tabular-nums">
+                      {pendingCount > 99 ? "99+" : pendingCount}
+                    </span>
+                  )}
+                </Link>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+
+            {classes.length > 0 && <div className="mx-2 my-1 h-px bg-sidebar-border" aria-hidden />}
+
+            {classes.map((cls) => (
+              <SidebarMenuItem key={cls.code}>
+                <SidebarMenuButton
+                  asChild
+                  isActive={code === cls.code}
+                  tooltip={`${cls.name}（${cls.studentCount} 人）`}
+                  className="flex h-auto flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-2 text-[11px] font-medium data-active:bg-primary/12 data-active:text-primary"
+                >
+                  <Link to="/classes/$code" params={{ code: cls.code }}>
+                    <Users className="size-4.5" aria-hidden />
+                    <span className="max-w-full truncate">{shortClassLabel(cls.name)}</span>
+                  </Link>
+                </SidebarMenuButton>
+              </SidebarMenuItem>
+            ))}
+          </SidebarMenu>
+        </nav>
+      </SidebarContent>
+
+      <SidebarFooter className="items-center gap-1 px-1.5 pb-3">
+        <SidebarMenu className="gap-1">
           <SidebarMenuItem>
-            <SidebarMenuButton asChild size="lg" tooltip={appName} className="group-data-[collapsible=icon]:p-0!">
-              <Link to="/" onClick={() => setOpenMobile(false)}>
-                <span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-sidebar-foreground text-sidebar">
-                  <GraduationCap className="size-4" aria-hidden />
-                </span>
-                <span className="truncate font-semibold">{appName}</span>
+            <SidebarMenuButton
+              asChild
+              isActive={isSettings}
+              tooltip="设置与工具"
+              className="flex h-auto flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-2 text-[11px] font-medium data-active:bg-primary/12 data-active:text-primary"
+            >
+              <Link to="/settings">
+                <Settings className="size-4.5" aria-hidden />
+                <span>设置</span>
               </Link>
             </SidebarMenuButton>
           </SidebarMenuItem>
-        </SidebarMenu>
-      </SidebarHeader>
-      <SidebarContent>
-        <nav aria-label="主导航">
-          <NavGroup label="教学" items={todayNav} pathname={pathname} />
-          <ClassNav classes={classes} code={code} />
-          <NavGroup label="工作台" items={supportNav} pathname={pathname} />
-        </nav>
-      </SidebarContent>
-      <SidebarFooter>
-        <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton tooltip="退出登录" className="max-md:min-h-11" onClick={signOut}>
-              <LogOut aria-hidden />
-              <span>退出登录</span>
+            <SidebarMenuButton
+              tooltip="退出登录"
+              onClick={signOut}
+              className="flex h-auto flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1.5 text-[11px] text-muted-foreground hover:text-foreground"
+            >
+              <LogOut className="size-4" aria-hidden />
+              <span className="sr-only">退出登录</span>
             </SidebarMenuButton>
           </SidebarMenuItem>
         </SidebarMenu>
@@ -173,36 +166,157 @@ function WorkspaceSidebar({
   )
 }
 
-function SiteHeader({ current, pathname, label }: { current?: NavItem; pathname: string; label: string }) {
-  const detail = pathname !== current?.to && current?.to !== undefined
-  const detailLabel = current?.to === "/students" ? "档案详情" : "记录详情"
+function MobileBottomNav({
+  classes,
+  code,
+  pathname,
+  pendingCount,
+  onQuickPoints,
+  onSearch,
+}: {
+  classes: ClassSummary[]
+  code?: string
+  pathname: string
+  pendingCount: number
+  onQuickPoints: () => void
+  onSearch: () => void
+}) {
+  const navigate = useNavigate()
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const lastCode = rememberedClass()
+  const activeCode = code ?? (lastCode && classes.some((c) => c.code === lastCode) ? lastCode : undefined)
+
+  function openClass(targetCode: string) {
+    rememberClass(targetCode)
+    setPickerOpen(false)
+    void navigate({ to: "/classes/$code", params: { code: targetCode } })
+  }
+
   return (
-    <header className="no-print flex h-12 shrink-0 items-center gap-2 border-b px-4 md:px-6">
-      <SidebarTrigger className="-ml-2 size-10 md:size-8" aria-label="切换侧栏" />
-      <Separator
-        orientation="vertical"
-        className="mr-2 data-[orientation=vertical]:h-4 data-[orientation=vertical]:self-center"
-      />
-      <Breadcrumb className="min-w-0">
-        <BreadcrumbList className="flex-nowrap">
-          {detail && (
-            <>
-              <BreadcrumbItem className="shrink-0">
-                <BreadcrumbLink asChild>
-                  <Link to={current.to} className="whitespace-nowrap">
-                    {current.label}
+    <>
+      <nav
+        aria-label="底部导航"
+        className="no-print fixed inset-x-0 bottom-0 z-40 border-t bg-card/95 backdrop-blur-sm md:hidden"
+        style={{ paddingBottom: "env(safe-area-inset-bottom, 0px)" }}
+      >
+        <div className="grid h-15 grid-cols-4 items-center px-2">
+          <Link
+            to="/"
+            activeOptions={{ exact: true }}
+            className={cn(
+              "relative flex h-12 flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-medium",
+              pathname === "/" ? "text-primary" : "text-muted-foreground",
+            )}
+          >
+            <CalendarCheck2 className="size-4.5" aria-hidden />
+            <span>今天</span>
+            {pendingCount > 0 && (
+              <span className="absolute top-1 right-4 min-w-4 rounded-full bg-warning px-1 text-center text-[10px] leading-4 font-semibold text-white tabular-nums">
+                {pendingCount > 99 ? "99+" : pendingCount}
+              </span>
+            )}
+          </Link>
+
+          <button
+            type="button"
+            onClick={() => setPickerOpen(true)}
+            aria-label="选择班级"
+            aria-expanded={pickerOpen}
+            className={cn(
+              "flex h-12 flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-medium",
+              code ? "text-primary" : "text-muted-foreground",
+            )}
+          >
+            <Users className="size-4.5" aria-hidden />
+            <span>班级</span>
+          </button>
+
+          <div className="flex justify-center">
+            <button
+              type="button"
+              onClick={onQuickPoints}
+              className="flex h-11 w-16 flex-col items-center justify-center gap-0.5 rounded-xl bg-primary text-primary-foreground shadow-xs active:opacity-90"
+            >
+              <Plus className="size-4.5" aria-hidden />
+              <span className="text-[10px] leading-none font-medium">记分</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={onSearch}
+            className="flex h-12 flex-col items-center justify-center gap-0.5 rounded-lg text-[11px] font-medium text-muted-foreground"
+          >
+            <Search className="size-4.5" aria-hidden />
+            <span>搜人</span>
+          </button>
+        </div>
+      </nav>
+
+      <Sheet open={pickerOpen} onOpenChange={setPickerOpen}>
+        <SheetContent side="bottom" className="gap-0 rounded-t-2xl p-0 pb-[env(safe-area-inset-bottom,0px)] md:hidden">
+          <SheetHeader className="border-b px-4 py-3.5 pr-12 text-left">
+            <SheetTitle className="text-base">选择班级</SheetTitle>
+            <SheetDescription className="text-xs">
+              {activeCode && !code
+                ? `上次查看：${classes.find((c) => c.code === activeCode)?.name ?? activeCode}`
+                : "切换班级工作台，系统会自动记住上次打开的班级"}
+            </SheetDescription>
+          </SheetHeader>
+
+          <div className="max-h-[60dvh] overflow-y-auto p-3">
+            {classes.length === 0 ? (
+              <div className="space-y-3 py-4 text-center text-sm text-muted-foreground">
+                <p>还没有班级，先前往设置新建班级或导入名册。</p>
+                <Button asChild size="sm" onClick={() => setPickerOpen(false)}>
+                  <Link to="/settings" hash="import-roster">
+                    去导入名册
                   </Link>
-                </BreadcrumbLink>
-              </BreadcrumbItem>
-              <BreadcrumbSeparator className="shrink-0" />
-            </>
-          )}
-          <BreadcrumbItem className="min-w-0">
-            <BreadcrumbPage className="truncate">{detail ? detailLabel : (current?.label ?? label)}</BreadcrumbPage>
-          </BreadcrumbItem>
-        </BreadcrumbList>
-      </Breadcrumb>
-    </header>
+                </Button>
+              </div>
+            ) : (
+              <div className="space-y-1.5">
+                {classes.map((cls) => {
+                  const isCurrent = code === cls.code
+                  const isLast = !code && activeCode === cls.code
+                  return (
+                    <button
+                      key={cls.code}
+                      type="button"
+                      onClick={() => openClass(cls.code)}
+                      className={cn(
+                        "flex min-h-12 w-full items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left transition-colors",
+                        isCurrent || isLast
+                          ? "border-primary/40 bg-primary/8 text-foreground"
+                          : "border-border bg-card text-foreground hover:bg-muted/50",
+                      )}
+                    >
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="truncate text-sm font-semibold">{cls.name}</span>
+                        {isCurrent && (
+                          <Badge variant="secondary" className="bg-primary/12 text-primary">
+                            当前
+                          </Badge>
+                        )}
+                        {isLast && (
+                          <Badge variant="secondary" className="bg-primary/12 text-primary">
+                            上次
+                          </Badge>
+                        )}
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground tabular-nums">
+                        <span>{cls.studentCount} 人</span>
+                        {(isCurrent || isLast) && <Check className="size-4 text-primary" aria-hidden />}
+                      </div>
+                    </button>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        </SheetContent>
+      </Sheet>
+    </>
   )
 }
 
@@ -212,22 +326,53 @@ function RootLayout() {
   const queryClient = useQueryClient()
   const classes = useClasses()
   const code = useMatch({ from: "/classes/$code", shouldThrow: false })?.params.code
-  const search = useLocation({ select: (location) => location.search })
-  const teacher = session?.user.id
-  // 工作台名称跟着老师的称呼走：称呼是「杨老师」就叫「杨老师工作台」
+  const brief = useOp("brief.today", {}, { enabled: !!session })
+
+  const [quickPointsOpen, setQuickPointsOpen] = useState(false)
+  const [quickPointsPreset, setQuickPointsPreset] = useState<QuickPointsPreset | undefined>()
+  const [commandOpen, setCommandOpen] = useState(false)
+  const [sheetStudent, setSheetStudent] = useState<StudentSheetTarget | null>(null)
+  const [newCheckOpen, setNewCheckOpen] = useState(false)
+  const [newCheckPreset, setNewCheckPreset] = useState<NewCheckPreset | undefined>()
+
   const appName = session?.user.name?.trim() ? `${session.user.name.trim()}工作台` : "班级工作台"
   useEffect(() => {
     document.title = appName
   }, [appName])
-  useEffect(() => {
-    if (!teacher || !code) return
-    if (search.tab === "points") localStorage.setItem(`banji.start.${teacher}/points`, "true")
-    if (search.tab === "checks" && search.view === "pending")
-      localStorage.setItem(`banji.start.${teacher}/pending`, "true")
-  }, [code, search.tab, search.view, teacher])
+
+  const openQuickPoints = useCallback(
+    (preset?: QuickPointsPreset) => {
+      const remembered = rememberedClass()
+      const fallbackClass =
+        (remembered && classes.data?.some((c) => c.code === remembered) ? remembered : undefined) ??
+        classes.data?.[0]?.code
+      setQuickPointsPreset({
+        classCode: preset?.classCode ?? code ?? fallbackClass,
+        studentIds: preset?.studentIds,
+        defaultDirection: preset?.defaultDirection,
+      })
+      setQuickPointsOpen(true)
+    },
+    [code, classes.data],
+  )
+
+  const openCommandSearch = useCallback(() => setCommandOpen(true), [])
+  const openStudentSheet = useCallback((student: StudentSheetTarget | null) => setSheetStudent(student), [])
+  const openNewCheck = useCallback(
+    (preset?: NewCheckPreset) => {
+      setNewCheckPreset({ classCode: preset?.classCode ?? code, subject: preset?.subject })
+      setNewCheckOpen(true)
+    },
+    [code],
+  )
+
+  const workspaceValue = useMemo(
+    () => ({ openQuickPoints, openCommandSearch, openStudentSheet, openNewCheck }),
+    [openQuickPoints, openCommandSearch, openStudentSheet, openNewCheck],
+  )
 
   if (isPending) return null
-  if (!session)
+  if (!session) {
     return pathname === "/login" ? (
       <>
         <Outlet />
@@ -236,34 +381,123 @@ function RootLayout() {
     ) : (
       <Navigate to="/login" />
     )
+  }
   if (pathname === "/login") return <Navigate to="/" />
 
   async function signOut() {
     await authClient.signOut()
-    queryClient.clear() // 清掉上一个用户的数据缓存
+    queryClient.clear()
   }
 
-  const current = [...todayNav, ...supportNav].find((item) => isCurrent(pathname, item.to))
-  const className = classes.data?.find((klass) => klass.code === code)?.name
-  const detail = pathname.startsWith("/checks/") ? "检查详情" : pathname.startsWith("/exams/") ? "考试详情" : undefined
+  // 专注录入模式：/checks/$id 收起导航，无干扰录入
+  const isFocusEntry = /^\/checks\/\d+$/.test(pathname)
+  const pendingStudents = new Set((brief.data?.sections.checks?.pending ?? []).map((p) => p.student.id)).size
+
+  const pageTitle =
+    pathname === "/"
+      ? "今天 · 清账台"
+      : pathname === "/settings"
+        ? "设置与工具"
+        : pathname === "/guide"
+          ? "使用说明"
+          : code
+            ? (classes.data?.find((c) => c.code === code)?.name ?? "班级")
+            : pathname.startsWith("/exams/")
+              ? "考试详情"
+              : appName
+
   return (
     <TooltipProvider>
-      <SidebarProvider style={{ "--sidebar-width": "14rem" } as CSSProperties}>
-        <WorkspaceSidebar
-          appName={appName}
-          classes={classes.data ?? []}
-          code={code}
-          pathname={pathname}
-          signOut={signOut}
-        />
-        <SidebarInset className="min-w-0 print:m-0! print:rounded-none print:shadow-none">
-          <SiteHeader current={current} pathname={pathname} label={className ?? detail ?? appName} />
-          <div className="mx-auto w-full min-w-0 max-w-screen-2xl px-4 py-5 lg:px-6 lg:py-6 print:max-w-none print:p-0">
+      <WorkspaceProvider value={workspaceValue}>
+        {isFocusEntry ? (
+          <div className="min-h-svh bg-background">
             <Outlet />
           </div>
-        </SidebarInset>
-      </SidebarProvider>
-      <Toaster position="top-center" />
+        ) : (
+          <SidebarProvider style={{ "--sidebar-width": "4.25rem" } as CSSProperties}>
+            <SlimRail
+              appName={appName}
+              classes={classes.data ?? []}
+              code={code}
+              pathname={pathname}
+              pendingCount={pendingStudents}
+              signOut={signOut}
+            />
+            <SidebarInset className="min-h-svh min-w-0 bg-background pb-18 md:pb-0 print:m-0! print:pb-0 print:shadow-none">
+              {/* 全局顶部操作栏（班级页会自己把标题和标签融入顶部条，这里保持轻薄一致） */}
+              {!code && (
+                <header className="no-print sticky top-0 z-30 flex h-13 shrink-0 items-center justify-between gap-2 border-b bg-card/95 px-4 backdrop-blur-sm lg:px-6">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="truncate text-sm font-semibold tracking-tight">{pageTitle}</span>
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={openCommandSearch}
+                      className="hidden h-8 gap-2 px-2.5 text-xs text-muted-foreground sm:inline-flex"
+                    >
+                      <Search className="size-3.5" aria-hidden />
+                      <span>搜学生</span>
+                      <kbd className="rounded border bg-muted px-1 font-mono text-[10px]">⌘K</kbd>
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => openNewCheck()}
+                      className="hidden h-8 px-2.5 text-xs md:inline-flex"
+                    >
+                      新默写/背书
+                    </Button>
+                    <Button
+                      size="sm"
+                      onClick={() => openQuickPoints()}
+                      className="hidden h-8 gap-1 px-3 text-xs md:inline-flex"
+                    >
+                      <Plus className="size-3.5" aria-hidden />
+                      记分
+                    </Button>
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <Button asChild size="icon" variant="ghost" className="size-8 text-muted-foreground">
+                          <Link to="/settings" hash="operation-history" aria-label="操作记录与撤销">
+                            <History className="size-4" />
+                          </Link>
+                        </Button>
+                      </TooltipTrigger>
+                      <TooltipContent>操作记录与撤销</TooltipContent>
+                    </Tooltip>
+                    <Button asChild size="icon" variant="ghost" className="size-8 text-muted-foreground md:hidden">
+                      <Link to="/settings" aria-label="设置">
+                        <Settings className="size-4" />
+                      </Link>
+                    </Button>
+                  </div>
+                </header>
+              )}
+
+              <div className="min-w-0 flex-1 print:p-0">
+                <Outlet />
+              </div>
+            </SidebarInset>
+
+            <MobileBottomNav
+              classes={classes.data ?? []}
+              code={code}
+              pathname={pathname}
+              pendingCount={pendingStudents}
+              onQuickPoints={() => openQuickPoints()}
+              onSearch={openCommandSearch}
+            />
+          </SidebarProvider>
+        )}
+
+        <QuickPointsDialog open={quickPointsOpen} onOpenChange={setQuickPointsOpen} preset={quickPointsPreset} />
+        <StudentCommandDialog open={commandOpen} onOpenChange={setCommandOpen} />
+        <StudentProfileSheet selected={sheetStudent} close={() => setSheetStudent(null)} />
+        <NewCheckDialog open={newCheckOpen} onOpenChange={setNewCheckOpen} preset={newCheckPreset} />
+        <Toaster position="top-center" />
+      </WorkspaceProvider>
     </TooltipProvider>
   )
 }

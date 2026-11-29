@@ -50,6 +50,13 @@
       "when": 1795864670620,
       "tag": "0006_seat_layouts",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1795876660916,
+      "tag": "0007_seats_views",
+      "breakpoints": true
     }
   ]
 }

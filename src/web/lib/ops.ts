@@ -54,6 +54,25 @@ export function useUndo() {
   }
 }
 
+/** 带撤销按钮的成功提示停留 10 秒（Sonner 默认在鼠标悬停时自动暂停倒计时） */
+export const UNDO_TOAST_DURATION = 10_000
+
+export function toastUndoable(
+  summary: string,
+  changesetId: number | null | undefined,
+  undo: (id: number) => Promise<void>,
+) {
+  toast.success(
+    summary,
+    changesetId
+      ? {
+          duration: UNDO_TOAST_DURATION,
+          action: { label: "撤销", onClick: () => undo(changesetId) },
+        }
+      : undefined,
+  )
+}
+
 /** 写数据：成功后刷新所有数据，并弹出带"撤销"按钮的提示 */
 export function useOpMutation<N extends OpName>(name: N, opts: { silent?: boolean } = {}) {
   const queryClient = useQueryClient()
@@ -63,8 +82,7 @@ export function useOpMutation<N extends OpName>(name: N, opts: { silent?: boolea
     onSuccess: async (out) => {
       await queryClient.invalidateQueries({ queryKey: ["op"] })
       if (opts.silent || !out.applied || !out.summary) return
-      const id = out.changesetId
-      toast.success(out.summary, id ? { action: { label: "撤销", onClick: () => undo(id) } } : undefined)
+      toastUndoable(out.summary, out.changesetId, undo)
     },
     onError: (err) => toast.error(err.message),
   })
